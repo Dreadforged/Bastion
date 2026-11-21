@@ -5,7 +5,7 @@ import { Controller } from "../src/lib/controller.js";
 import { Api, MemoryTokenStore } from "../src/lib/http.js";
 import { MemoryDevicePrefs } from "../src/lib/device.js";
 import { encodeBundle } from "../src/lib/e2ee.js";
-import { IdbStateVault } from "../src/lib/vault.js";
+import { IdbStateVault, requestPersistentStorage } from "../src/lib/vault.js";
 
 const secret = new TextEncoder().encode("group secret: do not leak");
 
@@ -395,5 +395,60 @@ describe("Controller with unreadable saved history", () => {
     expect(c.getState().vaultProblem).toBeNull();
     expect(await vault.load("u/d")).toEqual(new TextEncoder().encode("garbage"));
     expect(await vault.backup("u/d")).not.toBeNull(); // the record is still there
+  });
+});
+
+describe("Controller on a device with no saved history", () => {
+  const ready = { userId: "u", seq: 0, servers: [] };
+
+  async function setup(opts: { otherDevices: boolean; stored?: Uint8Array; persist?: () => Promise<boolean> }) {
+    const vault = new IdbStateVault(new IDBFactory());
+    if (opts.stored) await vault.save("u/d", opts.stored);
+    const api = new Api({ baseUrl: "", store: new MemoryTokenStore(), fetch: async () => new Response("{}") });
+    const c = new Controller({ api, auth: new AuthClient(api), createMls: () => ({ inGroup: () => false }) as never, vault, gatewayUrl: "ws://h", ...(opts.persist ? { persistStorage: opts.persist } : {}) });
+    const internal = c as unknown as { deviceId: string; hasOtherDevices: boolean; onReady(r: unknown): Promise<void> };
+    internal.deviceId = "d";
+    internal.hasOtherDevices = opts.otherDevices;
+    return { c, onReady: () => internal.onReady(ready) };
+  }
+
+  it("says history is missing when the account has other devices", async () => {
+    const { c, onReady } = await setup({ otherDevices: true });
+    await onReady();
+    expect(c.getState().historyMissing).toBe(true);
+    c.dismissHistoryNotice();
+    expect(c.getState().historyMissing).toBe(false);
+  });
+
+  it("says nothing on the account's only device", async () => {
+    const { c, onReady } = await setup({ otherDevices: false });
+    await onReady();
+    expect(c.getState().historyMissing).toBe(false);
+  });
+
+  it("says nothing when this device has saved history", async () => {
+    const stored = encodeBundle(new Uint8Array([1]), { cursor: [], channelConv: [], sent: [], log: [] });
+    const { c, onReady } = await setup({ otherDevices: true, stored });
+    await onReady();
+    expect(c.getState().historyMissing).toBe(false);
+  });
+
+  it("asks the browser to keep storage and records the answer", async () => {
+    let asked = 0;
+    const { c, onReady } = await setup({ otherDevices: false, persist: async () => (asked++, false) });
+    await onReady();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(asked).toBe(1);
+    expect(c.getState().storagePersisted).toBe(false);
+  });
+});
+
+describe("requestPersistentStorage", () => {
+  it("returns true when already persisted or when granted, false otherwise", async () => {
+    expect(await requestPersistentStorage({ persisted: async () => true, persist: async () => false })).toBe(true);
+    expect(await requestPersistentStorage({ persisted: async () => false, persist: async () => true })).toBe(true);
+    expect(await requestPersistentStorage({ persisted: async () => false, persist: async () => false })).toBe(false);
+    expect(await requestPersistentStorage({ persisted: async () => false, persist: async () => { throw new Error("x"); } })).toBe(false);
+    expect(await requestPersistentStorage({} as never)).toBe(false);
   });
 });

@@ -115,8 +115,13 @@ export interface PersistedMeta {
 }
 
 const BUNDLE_VERSION = 1;
-const KEEP_SENT = 5000;
-const KEEP_LOG = 1000;
+/**
+ * How much history one device keeps. Older messages fall off the end. The whole
+ * bundle is rewritten on each save, so these stay moderate; moving the log into
+ * its own paged store is the way to go much higher.
+ */
+const KEEP_SENT = 20000;
+const KEEP_LOG = 5000;
 
 export function encodeBundle(mls: Uint8Array, meta: PersistedMeta): Uint8Array {
   return new TextEncoder().encode(JSON.stringify({ v: BUNDLE_VERSION, mls: toB64(mls), meta }));

@@ -99,6 +99,17 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
 
       <main className="content">
         {state.vaultProblem && <VaultProblem controller={controller} problem={state.vaultProblem} />}
+        {state.historyMissing && !state.vaultProblem && (
+          <div role="status" className="notice">
+            <p>
+              Messages from before this device was added are not here. They stay on your other devices, and new messages show up as normal.
+              {state.storagePersisted === false && " Your browser may also clear what this device saves if it runs low on space."}
+            </p>
+            <button type="button" onClick={() => controller.dismissHistoryNotice()}>
+              Got it
+            </button>
+          </div>
+        )}
         <ErrorBoundary key={JSON.stringify(view)}>
           {view.kind === "channel" && <ChannelView controller={controller} state={state} serverId={view.serverId} channelId={view.channelId} />}
           {view.kind === "dm" && <DmView controller={controller} state={state} conversationId={view.conversationId} />}

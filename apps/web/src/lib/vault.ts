@@ -171,3 +171,19 @@ export class IdbStateVault implements StateVault {
     await done(tx);
   }
 }
+
+/**
+ * Ask the browser not to evict this origin's storage when disk runs low. Saved
+ * history lives only on this device, so losing it to eviction is a real loss.
+ * The browser may refuse (some ask the person, some decide by themselves); it
+ * is a request, not a promise.
+ */
+export async function requestPersistentStorage(storage: Pick<StorageManager, "persist" | "persisted"> | undefined = globalThis.navigator?.storage): Promise<boolean> {
+  try {
+    if (!storage?.persist) return false;
+    if (await storage.persisted?.()) return true;
+    return await storage.persist();
+  } catch {
+    return false;
+  }
+}

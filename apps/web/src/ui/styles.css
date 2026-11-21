@@ -111,3 +111,5 @@ fieldset { min-width: 0; border: 1px solid #8884; border-radius: .4rem; margin: 
 .role-form { display: grid; gap: .6rem; max-width: 28rem; min-width: 0; }
 .role-form h3 { margin: 0; overflow-wrap: anywhere; }
 .role-form input:not([type]) { width: 100%; }
+
+.notice { background: #fff8e1; border: 1px solid #e0c36a; padding: 0.5rem 0.75rem; margin-bottom: 0.5rem; }

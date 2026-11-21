@@ -40,6 +40,13 @@ export interface AppState {
    * untouched; the UI should say so and offer `retryVault` or `startFresh`.
    */
   vaultProblem: "unreadable" | "unsupported_version" | null;
+  /**
+   * True when this device starts with no saved history although the account has other
+   * devices: messages from before it was added are not here. Cleared by dismissHistoryNotice.
+   */
+  historyMissing: boolean;
+  /** Whether the browser agreed to keep this device's saved history. null until asked. */
+  storagePersisted: boolean | null;
   /** Last error to show, cleared by the next action. */
   error: string | null;
 }
@@ -51,6 +58,8 @@ export interface ControllerOptions {
   createMls: (userId: string, deviceId: string, saved: Uint8Array | null) => MlsClient | Promise<MlsClient>;
   /** Encrypted storage for MLS state. Without it, state lives in memory only. */
   vault?: StateVault;
+  /** Asks the browser to keep saved history from being evicted. Resolves to whether it will. */
+  persistStorage?: () => Promise<boolean>;
   /** Private or shared device. Without it every device counts as private and nobody is asked. */
   devicePrefs?: DevicePrefs;
   /** LiveKit room factory for voice. Without it voice and calls are unavailable. */
@@ -77,12 +86,16 @@ export class Controller {
     incomingCalls: [],
     callNotice: null,
     vaultProblem: null,
+    historyMissing: false,
+    storagePersisted: null,
     error: null,
   };
   private listeners = new Set<() => void>();
   private gateway: Gateway | null = null;
   private e2ee: E2ee | null = null;
   private deviceId: string | null = null;
+  /** The account has other devices besides this one. */
+  private hasOtherDevices = false;
   /** Where this device's encrypted state lives in the vault, once the user is known. */
   private vaultId: string | null = null;
   private pendingE2ee: { userId: string; deviceId: string } | null = null;
@@ -223,6 +236,7 @@ export class Controller {
     this.set({ phase: "connecting", gate: null });
     const devices = await this.o.auth.devices();
     this.deviceId = devices.find((d) => d.current)?.id ?? null;
+    this.hasOtherDevices = devices.some((d) => !d.current);
     this.gateway?.close();
     const wsUrl = this.o.gatewayUrl;
     this.gateway = new Gateway(
@@ -286,7 +300,8 @@ export class Controller {
     }
     // Signed out while loading: do not bring anything back.
     if (this.state.phase === "signed-out") return;
-    this.set({ vaultProblem: null });
+    this.set({ vaultProblem: null, historyMissing: !saved && !!vault && this.hasOtherDevices });
+    if (vault && this.o.persistStorage) void this.o.persistStorage().then((ok) => this.set({ storagePersisted: ok }), () => this.set({ storagePersisted: false }));
     this.e2ee = new E2ee({
       api: this.o.api,
       userId,
@@ -300,6 +315,10 @@ export class Controller {
     await this.guard(() => this.e2ee!.publishKeys());
     // A reload starts with no chats on screen: bring back the DMs whose history this device kept.
     for (const id of this.e2ee.loggedConversations()) void this.onConversationUpdate(id);
+  }
+
+  dismissHistoryNotice(): void {
+    this.set({ historyMissing: false });
   }
 
   /** Try the saved history again (after a refresh, or if the problem was temporary). */
@@ -457,7 +476,7 @@ export class Controller {
     if (this.ringTimer) clearTimeout(this.ringTimer);
     this.ringTimer = null;
     this.convInfo.clear();
-    this.set({ phase: "signed-out", gate: null, chat: emptyState, plaintext: {}, dms: {}, voice: null, incomingCalls: [], callNotice: null, vaultProblem: null, gateway: "idle" });
+    this.set({ phase: "signed-out", gate: null, chat: emptyState, plaintext: {}, dms: {}, voice: null, incomingCalls: [], callNotice: null, vaultProblem: null, historyMissing: false, gateway: "idle" });
     await voice?.reset();
     // Let queued saves land first, otherwise one could write state back after an erase.
     await e2ee?.close();
