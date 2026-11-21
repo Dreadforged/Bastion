@@ -24,8 +24,11 @@ device and are opaque.
   the picture, and rejects files that do not parse. Private files are never
   touched.
 - **Scan hook.** An `ImageScanner` interface runs on stripped public images
-  before they go live; it fails closed. A stub that allows everything ships
-  until a service is chosen.
+  before they go live and fails closed. Scanners are chosen by the `SCANNER`
+  setting: an exact-hash blocklist (`hashlist`) and an HTTP adapter for a
+  vendor or self-hosted service (`http`), alone or chained. With none set,
+  public uploads are refused. Private files are encrypted on the device and
+  cannot be scanned.
 - **Separate domain.** Files are served only from `FILES_ORIGIN`, a different
   registrable domain, through signed 1 hour URLs, with `nosniff`, a sandboxing
   CSP, `attachment` disposition for anything but checked images, no cookies and
@@ -40,7 +43,9 @@ device and are opaque.
 ## Consequences
 
 - Cheap, simple uploads; the Worker's memory limit is the reason for the cap.
-- Public images are not scanned until a real scanner replaces the stub.
+- Public images are only as well scanned as the configured scanner. Exact-hash
+  matching misses edited copies; perceptual matching needs a vendor.
+- Evidence retention and NCMEC reporting on a match are not built.
 - Orientation is lost when EXIF goes; clients should bake it in first.
 - Only images are public. Everything else is a private, encrypted file.
 - Account deletion needs a job to remove R2 objects; not written yet.

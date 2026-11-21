@@ -61,7 +61,7 @@ against real infrastructure or browsers.
 | Signup and email abuse | Per-IP binding and per-account limits | `auth/rate-limit.ts`, `wrangler.toml` | Done |
 | Permission escalation | One permission function, re-checked at fan-out, timeouts as a mask | `workers/shared/src/permissions.ts`, `server/core.ts` | Done |
 | Malformed input | zod schemas on every route and gateway payload, size limits | `workers/shared` | Done |
-| Malicious uploads | Size cap, real type check, EXIF strip, separate files domain, short-lived signed URLs | `workers/api/src/files` | Partly: abuse image scan is a stub that allows everything, so public-channel uploads must stay off until a scanner is chosen |
+| Malicious uploads | Size cap, real type check, EXIF strip, separate files domain, short-lived signed URLs | `workers/api/src/files` | Partly: the scan step fails closed and supports an exact-hash list and a vendor adapter, but no perceptual-hash vendor is connected, so public-channel uploads stay off. Encrypted (private) files cannot be scanned |
 | Voice eavesdropping by media server | Frame encryption keyed from the MLS exporter | `apps/web/src/voice`, ADR 0004 | **Not verified** against real LiveKit or browsers |
 | Media server abuse | Short-lived tokens for random room ids, hardening notes | ADR 0003, `docs/ops/livekit-hardening.md` | Not built (no servers rented) |
 | Device MLS state copied from disk | AES-GCM with a non-extractable key in IndexedDB | `apps/web/src/lib/vault.ts` | Done, limited by XSS (see above) |
