@@ -12,7 +12,7 @@ import { cloudflareAccessAuth, type StaffAuth } from "./safety/staff-auth.js";
 import { handleStaff } from "./safety/staff-routes.js";
 import { handleAuth, json } from "./auth/routes.js";
 import { handleConversations } from "./conversations/routes.js";
-import { NoopScanner } from "./files/scanner.js";
+import { scannerFromEnv } from "./files/scanner.js";
 import { R2S3Signer } from "./files/presign.js";
 import { cleanupPendingFiles, handleFiles } from "./files/routes.js";
 import { handleFileServe } from "./files/serve.js";
@@ -50,6 +50,15 @@ export interface Env {
   LIVEKIT_API_SECRET?: string;
   /** Origin files are served from. Must be a different domain from the app and the API. */
   FILES_ORIGIN?: string;
+  /**
+   * Abuse scanner for public images: `hashlist`, `http`, or both (`hashlist,http`).
+   * Unset or invalid keeps public uploads off. `insecure-allow-all` works only with DEV_SEED=local.
+   * SCANNER_URL must be https; SCANNER_TOKEN is a secret; SCANNER_TIMEOUT_MS is optional (default 10000).
+   */
+  SCANNER?: string;
+  SCANNER_URL?: string;
+  SCANNER_TOKEN?: string;
+  SCANNER_TIMEOUT_MS?: string;
   /** Signs download URLs. Secret. */
   FILE_URL_SECRET?: string;
   /** R2 S3 API credentials for pre-signed uploads. Secrets, except the account and bucket names. */
@@ -218,8 +227,8 @@ export default {
           secretAccessKey: env.R2_SECRET_ACCESS_KEY,
           bucket: env.R2_BUCKET_NAME,
         }),
-        // Stub: lets everything through until a scanning service is chosen.
-        scanner: new NoopScanner(),
+        // Fails closed: with no SCANNER configured, public uploads are refused.
+        scanner: scannerFromEnv(env, env.DB),
         now: Date.now,
         userLimit: env.API_RATE_LIMIT,
         filesOrigin: env.FILES_ORIGIN,

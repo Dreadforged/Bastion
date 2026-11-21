@@ -7,7 +7,7 @@ import { authenticate } from "../auth/sessions.js";
 import { requireWritable } from "../safety/enforce.js";
 import { body, HttpError, id } from "../http.js";
 import type { UploadSigner } from "./presign.js";
-import type { ImageScanner } from "./scanner.js";
+import { parseVerdict, type ImageScanner, type ScanVerdict } from "./scanner.js";
 import { signFileUrl } from "./serve.js";
 import { detectType } from "./sniff.js";
 import { InvalidFileError, stripMetadata } from "./strip.js";
@@ -171,10 +171,18 @@ async function completeUpload(deps: FileRouteDeps, userId: string, fileId: strin
     contentType = detected;
     digest = await sha256(bytes);
 
-    const scan = await deps.scanner.scan({ fileId, uploaderId: userId, contentType, bytes });
+    // A scanner that throws or answers oddly counts as an error, never as clean.
+    let scan: ScanVerdict;
+    try {
+      scan = parseVerdict(await deps.scanner.scan({ fileId, uploaderId: userId, contentType, bytes, sha256: digest }));
+    } catch {
+      scan = { verdict: "error" };
+    }
     if (scan.verdict === "match") {
       await deps.files.delete([pendingKey(fileId), finalKey(fileId)]);
       await deps.db.prepare("UPDATE attachments SET status = 'blocked', completed_at = ? WHERE id = ?").bind(now, fileId).run();
+      // Remember the hash so an identical copy is refused next time.
+      await deps.db.prepare("INSERT OR IGNORE INTO blocked_hashes (sha256, reference, created_at) VALUES (?, ?, ?)").bind(digest, scan.reference ?? null, now).run();
       throw new HttpError(422, "file_rejected");
     }
     // Fail closed: an unscanned image is never served. It stays pending to retry.

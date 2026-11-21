@@ -5,7 +5,7 @@ import { World } from "../../durable/test/world.js";
 import { hashToken, newToken } from "../src/auth/crypto.js";
 import type { UploadSigner } from "../src/files/presign.js";
 import { cleanupPendingFiles, handleFiles, type FileRouteDeps } from "../src/files/routes.js";
-import { NoopScanner, type ImageScanner, type ScanInput, type ScanVerdict } from "../src/files/scanner.js";
+import { HashListScanner, UnavailableScanner, type ImageScanner, type ScanInput, type ScanVerdict } from "../src/files/scanner.js";
 import { handleFileServe } from "../src/files/serve.js";
 import { createTestD1 } from "./d1.js";
 import { bytesOf, concat, contains, equal, jpegWithMetadata, makePng, pngWithMetadata } from "./images.js";
@@ -463,8 +463,40 @@ describe("abuse scanning hook", () => {
     expect((await complete(t.member, fileId)).status).toBe(200);
   });
 
-  it("ships as a stub that lets everything through", async () => {
-    expect(await new NoopScanner().scan()).toEqual({ verdict: "clean" });
+  it("treats a scanner that throws, or answers with nonsense, as an error", async () => {
+    const t = await setup();
+    const png = makePng();
+    const fileId = await upload(t.member, publicBody(t, png), png);
+    scanner.scan = async () => {
+      throw new Error("boom");
+    };
+    expect((await complete(t.member, fileId)).body).toEqual({ error: "scan_unavailable" });
+    scanner.scan = async () => ({ verdict: "ok" }) as unknown as ScanVerdict;
+    expect((await complete(t.member, fileId)).body).toEqual({ error: "scan_unavailable" });
+    expect(r2.store.has(`files/${fileId}`)).toBe(false);
+  });
+
+  it("keeps public uploads off when no scanner is configured", async () => {
+    const t = await setup();
+    scanner = new UnavailableScanner() as unknown as FakeScanner;
+    const png = makePng();
+    const fileId = await upload(t.member, publicBody(t, png), png);
+    expect((await complete(t.member, fileId)).body).toEqual({ error: "scan_unavailable" });
+    expect(r2.store.has(`files/${fileId}`)).toBe(false);
+  });
+
+  it("remembers a matched file's hash and refuses an identical copy", async () => {
+    const t = await setup();
+    const png = makePng();
+    const first = await upload(t.member, publicBody(t, png), png);
+    scanner.verdict = { verdict: "match", reference: "vendor-1" };
+    expect((await complete(t.member, first)).status).toBe(422);
+
+    // A second upload of the same image, checked only against the hash list.
+    scanner = new HashListScanner(db) as unknown as FakeScanner;
+    const second = await upload(t.member, publicBody(t, png), png);
+    expect((await complete(t.member, second)).body).toEqual({ error: "file_rejected" });
+    expect(r2.store.size).toBe(0);
   });
 
   it("is not run on private files, which are encrypted on the device", async () => {
