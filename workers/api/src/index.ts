@@ -37,6 +37,9 @@ export interface Env {
   RP_NAME: string;
   /** Web app origin; passkeys are bound to it and emailed links point at it. */
   APP_ORIGIN: string;
+  /** Sign-in email provider. EMAIL_API_KEY is a secret; EMAIL_FROM is a verified sender address. Unused in local dev. */
+  EMAIL_API_KEY?: string;
+  EMAIL_FROM?: string;
   /** Per-IP limit for unauthenticated auth endpoints. Optional in local dev. */
   AUTH_RATE_LIMIT?: RateLimit;
   /** Per-user limit for server, message and invite routes. Optional in local dev. */
@@ -162,7 +165,7 @@ export default {
       request,
       {
         db: env.DB,
-        email: createEmailSender(env.ENVIRONMENT),
+        email: createEmailSender({ environment: env.ENVIRONMENT, apiKey: env.EMAIL_API_KEY, from: env.EMAIL_FROM }),
         passkeys: simpleWebAuthn({ id: env.RP_ID, name: env.RP_NAME, origin: env.APP_ORIGIN }),
         appOrigin: env.APP_ORIGIN,
         now: Date.now,

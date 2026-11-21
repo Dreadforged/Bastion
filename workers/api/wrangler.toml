@@ -20,6 +20,8 @@ APP_ORIGIN = "http://localhost:5173"
 # Turns on the /dev sign-in and seed routes (see docs/local-testing.md). Local only: it must never
 # appear in an [env.*] block, and test/dev-gate.test.ts fails if it does.
 DEV_SEED = "local"
+# Sign-in email goes to a stub in local dev. Staging and production need EMAIL_FROM (var) and
+# EMAIL_API_KEY (secret).
 # Staff admin tool (/staff), behind Cloudflare Access. Leave unset and the routes answer 404.
 # STAFF_ACCESS_TEAM_DOMAIN = "yourteam.cloudflareaccess.com"
 # STAFF_ACCESS_AUDIENCE = "<the Access application AUD tag>"
