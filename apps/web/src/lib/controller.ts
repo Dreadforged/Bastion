@@ -11,6 +11,7 @@ import { buildChatExport, type ChatExport } from "./privacy.js";
 import { gateFor, type Gate } from "./safety.js";
 import { applyEvent, applyReady, emptyState, mergeHistory, type ChatState } from "./store.js";
 import type { StateVault } from "./vault.js";
+import { HistoryTransfer, type TransferRequest, type TransferUi } from "./transfer.js";
 
 export type Phase = "signed-out" | "safety-gate" | "connecting" | "ready";
 
@@ -45,6 +46,10 @@ export interface AppState {
    * devices: messages from before it was added are not here. Cleared by dismissHistoryNotice.
    */
   historyMissing: boolean;
+  /** Moving history between this person's devices: this device's part in it, if one is under way. */
+  transfer: TransferUi | null;
+  /** Other devices of this person asking for history, not yet accepted. */
+  transferRequests: TransferRequest[];
   /** Whether the browser agreed to keep this device's saved history. null until asked. */
   storagePersisted: boolean | null;
   /** Last error to show, cleared by the next action. */
@@ -87,6 +92,8 @@ export class Controller {
     callNotice: null,
     vaultProblem: null,
     historyMissing: false,
+    transfer: null,
+    transferRequests: [],
     storagePersisted: null,
     error: null,
   };
@@ -101,6 +108,9 @@ export class Controller {
   private pendingE2ee: { userId: string; deviceId: string } | null = null;
   private voiceService: VoiceService | null = null;
   private ringTimer: ReturnType<typeof setTimeout> | null = null;
+  private history: HistoryTransfer | null = null;
+  private historyTimer: ReturnType<typeof setInterval> | null = null;
+  private historyTicks = 0;
   /** What each conversation turned out to be, so a call group is never shown as a chat. */
   private readonly convInfo = new Map<string, { kind: schemas.ConversationKind; peerId: string | null }>();
 
@@ -312,9 +322,59 @@ export class Controller {
       onPersistError: () => this.set({ error: "could_not_save_encryption_state" }),
     });
     this.voiceService = this.makeVoice(this.e2ee);
+    this.startHistoryTransfer();
     await this.guard(() => this.e2ee!.publishKeys());
     // A reload starts with no chats on screen: bring back the DMs whose history this device kept.
     for (const id of this.e2ee.loggedConversations()) void this.onConversationUpdate(id);
+  }
+
+  /** Wire up history transfer and its polling: quick while one is running, slow otherwise (to see if another device asks). */
+  private startHistoryTransfer(): void {
+    const e2ee = this.e2ee;
+    if (!e2ee) return;
+    const history = new HistoryTransfer({
+      api: this.o.api,
+      e2ee: () => this.e2ee,
+      onChange: (transfer, transferRequests) => this.set({ transfer, transferRequests }),
+      onImported: (ids) => {
+        this.set({ historyMissing: false });
+        for (const id of ids) void this.onConversationUpdate(id);
+      },
+    });
+    this.history = history;
+    if (this.historyTimer) clearInterval(this.historyTimer);
+    this.historyTicks = 0;
+    this.historyTimer = setInterval(() => {
+      this.historyTicks++;
+      if (history.active) void history.tick();
+      else if (this.hasOtherDevices && this.historyTicks % 7 === 0) void history.checkRequests().catch(() => undefined);
+      // On an account with one device so far, look now and then for a newly added one.
+      else if (!this.hasOtherDevices && this.historyTicks % 20 === 0) {
+        void this.o.auth.devices().then((d) => void (this.hasOtherDevices = d.some((x) => !x.current)), () => undefined);
+      }
+    }, 3000);
+  }
+
+  /** New device: ask the person's other devices to send their history. */
+  requestHistory() {
+    return this.guard(() => this.history!.start());
+  }
+
+  /** Other device: help a request. The person then compares a code and confirms. */
+  acceptHistoryRequest(id: string) {
+    return this.guard(() => this.history!.accept(id));
+  }
+
+  confirmHistoryTransfer() {
+    return this.guard(() => this.history!.confirm());
+  }
+
+  cancelHistoryTransfer() {
+    return this.guard(() => this.history!.cancel());
+  }
+
+  dismissHistoryTransfer(): void {
+    this.history?.dismiss();
   }
 
   dismissHistoryNotice(): void {
@@ -475,8 +535,11 @@ export class Controller {
     this.voiceService = null;
     if (this.ringTimer) clearTimeout(this.ringTimer);
     this.ringTimer = null;
+    if (this.historyTimer) clearInterval(this.historyTimer);
+    this.historyTimer = null;
+    this.history = null;
     this.convInfo.clear();
-    this.set({ phase: "signed-out", gate: null, chat: emptyState, plaintext: {}, dms: {}, voice: null, incomingCalls: [], callNotice: null, vaultProblem: null, historyMissing: false, gateway: "idle" });
+    this.set({ phase: "signed-out", gate: null, chat: emptyState, plaintext: {}, dms: {}, voice: null, incomingCalls: [], callNotice: null, vaultProblem: null, historyMissing: false, transfer: null, transferRequests: [], gateway: "idle" });
     await voice?.reset();
     // Let queued saves land first, otherwise one could write state back after an erase.
     await e2ee?.close();

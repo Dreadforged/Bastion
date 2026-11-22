@@ -105,11 +105,15 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
               Messages from before this device was added are not here. They stay on your other devices, and new messages show up as normal.
               {state.storagePersisted === false && " Your browser may also clear what this device saves if it runs low on space."}
             </p>
+            <button type="button" onClick={() => void controller.requestHistory()} disabled={!!state.transfer}>
+              Get it from my other device
+            </button>{" "}
             <button type="button" onClick={() => controller.dismissHistoryNotice()}>
               Got it
             </button>
           </div>
         )}
+        <HistoryTransferPanel controller={controller} state={state} />
         <ErrorBoundary key={JSON.stringify(view)}>
           {view.kind === "channel" && <ChannelView controller={controller} state={state} serverId={view.serverId} channelId={view.channelId} />}
           {view.kind === "dm" && <DmView controller={controller} state={state} conversationId={view.conversationId} />}
@@ -425,6 +429,85 @@ function Composer(props: {
       />
       <button disabled={disabled || uploading > 0 || (text.trim() === "" && files.length === 0)}>Send</button>
     </form>
+  );
+}
+
+
+function HistoryTransferPanel({ controller, state }: { controller: Controller; state: AppState }) {
+  const t = state.transfer;
+  if (!t) {
+    const next = state.transferRequests[0];
+    if (!next) return null;
+    return (
+      <div role="status" className="notice">
+        <p>Another device on your account is asking for your message history. Only accept if that is you, on a device you are holding.</p>
+        <button type="button" onClick={() => void controller.acceptHistoryRequest(next.id)}>
+          Send my history
+        </button>
+      </div>
+    );
+  }
+  const cancel = (label: string) => (
+    <button type="button" onClick={() => void controller.cancelHistoryTransfer()}>
+      {label}
+    </button>
+  );
+  if (t.step === "failed") {
+    const why =
+      t.problem === "keys_do_not_match"
+        ? "The devices could not agree a safe connection, so nothing was sent. Someone may be interfering."
+        : t.problem === "history_too_large"
+          ? "The history was too big to send."
+          : t.problem === "transfer_ended"
+            ? "The request ran out of time or was cancelled."
+            : "The history could not be moved.";
+    return (
+      <div role="alert" className="error">
+        <p>{why}</p>
+        <button type="button" onClick={() => controller.dismissHistoryTransfer()}>
+          Close
+        </button>
+      </div>
+    );
+  }
+  if (t.step === "done") {
+    return (
+      <div role="status" className="notice">
+        <p>{t.role === "new" ? "Your message history has arrived on this device." : "Your history was sent to your other device."}</p>
+        <button type="button" onClick={() => controller.dismissHistoryTransfer()}>
+          Close
+        </button>
+      </div>
+    );
+  }
+  if (t.step === "verify") {
+    return (
+      <div role="status" className="notice">
+        <p>
+          Check code: <strong>{t.code}</strong>
+        </p>
+        {t.role === "old" ? (
+          <>
+            <p>Does the other device show the same code? Only send if it does.</p>
+            <button type="button" onClick={() => void controller.confirmHistoryTransfer()}>
+              Same code, send
+            </button>{" "}
+            {cancel("Different, stop")}
+          </>
+        ) : (
+          <>
+            <p>Your other device will ask you to compare this code. If it shows a different one, stop.</p>
+            {cancel("Stop")}
+          </>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div role="status" className="notice">
+      <p>{t.step === "working" ? "Moving history…" : t.role === "new" ? "Waiting for your other device. Open Bastion there and choose Send my history." : "Waiting for the other device."}</p>
+      {cancel("Cancel")}
+    </div>
   );
 }
 

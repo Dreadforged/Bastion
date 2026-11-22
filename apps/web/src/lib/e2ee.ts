@@ -314,6 +314,47 @@ export class E2ee {
     return [...this.log.keys()];
   }
 
+  /** Every readable message this device holds, by conversation. Used to hand history to a new device. */
+  exportHistory(): [string, DecryptedMessage[]][] {
+    return [...this.log].filter(([id, list]) => list.length > 0 && !this.callGroups.has(id)).map(([id, list]) => [id, [...list]]);
+  }
+
+  /**
+   * Add history received from another of this person's devices. Each message is
+   * checked and kept in order without duplicates; nothing else about this
+   * device changes (group state is never copied). Returns the conversations
+   * that gained messages.
+   */
+  async importHistory(entries: unknown): Promise<string[]> {
+    if (!Array.isArray(entries)) throw new Error("history_invalid");
+    // Check everything first so a bad item imports nothing.
+    const checked: [string, DecryptedMessage[]][] = [];
+    for (const entry of entries) {
+      if (!Array.isArray(entry) || typeof entry[0] !== "string" || !Array.isArray(entry[1])) throw new Error("history_invalid");
+      const messages: DecryptedMessage[] = [];
+      for (const m of entry[1] as unknown[]) {
+        const x = m as Partial<DecryptedMessage> | null;
+        if (!x || typeof x.seq !== "number" || !Number.isInteger(x.seq) || typeof x.senderId !== "string" || typeof x.senderDeviceId !== "string" || typeof x.createdAt !== "number") {
+          throw new Error("history_invalid");
+        }
+        const payload = MessagePayload.safeParse(x.payload);
+        if (!payload.success) throw new Error("history_invalid");
+        messages.push({ seq: x.seq, senderId: x.senderId, senderDeviceId: x.senderDeviceId, createdAt: x.createdAt, payload: payload.data });
+      }
+      checked.push([entry[0], messages]);
+    }
+    const changed = new Set<string>();
+    for (const [conversationId, messages] of checked) {
+      const before = this.log.get(conversationId)?.length ?? 0;
+      for (const message of messages) this.remember(conversationId, message);
+      const list = this.log.get(conversationId);
+      if (list && list.length > KEEP_LOG) this.log.set(conversationId, list.slice(-KEEP_LOG));
+      if ((this.log.get(conversationId)?.length ?? 0) > before) changed.add(conversationId);
+    }
+    await this.persist();
+    return [...changed];
+  }
+
   messages(conversationId: string): DecryptedMessage[] {
     return this.log.get(conversationId) ?? [];
   }
@@ -524,6 +565,7 @@ export class E2ee {
 
   private remember(conversationId: string, message: DecryptedMessage) {
     const list = this.log.get(conversationId) ?? [];
+    if (list.some((m) => m.seq === message.seq)) return;
     list.push(message);
     list.sort((a, b) => a.seq - b.seq);
     this.log.set(conversationId, list);
