@@ -15,6 +15,7 @@ import { handleConversations } from "./conversations/routes.js";
 import { scannerFromEnv } from "./files/scanner.js";
 import { R2S3Signer } from "./files/presign.js";
 import { cleanupPendingFiles, handleFiles } from "./files/routes.js";
+import { cleanupTransfers, handleTransfers } from "./transfers/routes.js";
 import { handleFileServe } from "./files/serve.js";
 import { cleanupInviteCodes, cleanupLiveStreams, handleServers, type ServerRouteDeps } from "./servers/routes.js";
 import { devOriginOk, devSeedAllowed } from "./dev/gate.js";
@@ -237,6 +238,9 @@ export default {
       if (files) return files;
     }
 
+    const transfers = await handleTransfers(request, { db: env.DB, now: Date.now, userLimit: env.API_RATE_LIMIT });
+    if (transfers) return transfers;
+
     const conversations = await handleConversations(request, {
       db: env.DB,
       flags: flagsFor(env),
@@ -259,6 +263,7 @@ export default {
     await cleanupExpired(env.DB, Date.now());
     await cleanupInviteCodes(env.DB, Date.now());
     await cleanupLiveStreams(env.DB, Date.now());
+    await cleanupTransfers(env.DB, Date.now());
     await cleanupPendingFiles(env.DB, env.FILES, Date.now());
     await purgeRemovedAccounts({ ...deletionPorts(env), db: env.DB, now: Date.now }, Date.now());
     await advanceAgeBands(env.DB, flagsFor(env), Date.now(), (userId) => syncAgeLimit({ db: env.DB, sessions: env.USER_SESSION, servers: env.SERVER }, userId));
