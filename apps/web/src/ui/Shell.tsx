@@ -134,7 +134,7 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
             <ChannelView controller={controller} state={state} serverId={view.serverId} channelId={view.channelId} onGone={() => setView({ kind: "none" })} />
           )}
           {view.kind === "dm" && <DmView controller={controller} state={state} conversationId={view.conversationId} />}
-          {view.kind === "settings" && <Settings controller={controller} />}
+          {view.kind === "settings" && <Settings controller={controller} state={state} />}
           {view.kind === "admin" && <ServerAdmin controller={controller} state={state} serverId={view.serverId} />}
           {view.kind === "none" && <p className="empty">Pick a channel or a conversation.</p>}
         </ErrorBoundary>
@@ -277,6 +277,13 @@ function ChannelView({ controller, state, serverId, channelId, onGone }: { contr
       <ol className="messages">
         {messages.map((m) => {
           const payload = state.plaintext[m.id];
+          if (state.blocks.includes(m.authorId)) {
+            return (
+              <li key={m.id} className="blocked">
+                <small>Message from someone you blocked</small>
+              </li>
+            );
+          }
           return (
             <li key={m.id}>
               <b>{nameFor(state, m.authorId, serverId)}</b> <time>{new Date(m.createdAt).toLocaleTimeString()}</time>
@@ -352,7 +359,9 @@ function DmList({ controller, state, view, onOpen }: { controller: Controller; s
       )}
       <h2>Direct messages</h2>
       <ul>
-        {Object.values(state.dms).map((d) => (
+        {Object.values(state.dms)
+          .filter((d) => !state.blocks.includes(d.peerId))
+          .map((d) => (
           <li key={d.conversationId}>
             <button className={view.kind === "dm" && view.conversationId === d.conversationId ? "active" : ""} onClick={() => onOpen(d.conversationId)}>
               {nameFor(state, d.peerId)}
@@ -373,10 +382,30 @@ function DmList({ controller, state, view, onOpen }: { controller: Controller; s
 function DmView({ controller, state, conversationId }: { controller: Controller; state: AppState; conversationId: string }) {
   const dm = state.dms[conversationId];
   if (!dm) return <p className="empty">Loading…</p>;
+  if (state.blocks.includes(dm.peerId)) {
+    return (
+      <p className="empty">
+        You blocked {nameFor(state, dm.peerId)}. Their messages are hidden.{" "}
+        <button onClick={() => void controller.unblockUser(dm.peerId)}>Unblock</button>
+      </p>
+    );
+  }
   return (
     <>
       <header className="with-action">
         <h2>{nameFor(state, dm.peerId)}</h2>
+        {dm.peerId !== "" && (
+          <button
+            className="link"
+            onClick={() => {
+              if (confirm(`Block ${nameFor(state, dm.peerId)}? They are not told. You will not get new DMs or requests from each other, and their messages are hidden for you.`)) {
+                void controller.blockUser(dm.peerId);
+              }
+            }}
+          >
+            Block
+          </button>
+        )}
         <button disabled={state.voice !== null || dm.peerId === ""} onClick={() => void controller.callUser(dm.peerId)}>
           Call
         </button>

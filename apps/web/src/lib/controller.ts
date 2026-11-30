@@ -32,6 +32,8 @@ export interface AppState {
   dms: Record<string, DirectChat>;
   /** Names of people seen so far, by user id. People who never chose a name are absent. */
   profiles: Record<string, schemas.Profile>;
+  /** People you have blocked. Their messages are hidden on this device. */
+  blocks: string[];
   /** The call this device is in (voice channel or DM), if any. */
   voice: VoiceUi | null;
   /** DM calls ringing for this person that nobody has answered. */
@@ -90,6 +92,7 @@ export class Controller {
     plaintext: {},
     dms: {},
     profiles: {},
+    blocks: [],
     voice: null,
     incomingCalls: [],
     callNotice: null,
@@ -273,6 +276,7 @@ export class Controller {
 
   private async onReady(ready: ReadyPayload) {
     this.set((s) => ({ phase: "ready", chat: applyReady(s.chat, ready) }));
+    void this.loadBlocks();
     if (!this.e2ee && this.deviceId) {
       this.vaultId = `${ready.userId}/${this.deviceId}`;
       this.pendingE2ee = { userId: ready.userId, deviceId: this.deviceId };
@@ -542,7 +546,7 @@ export class Controller {
     this.historyTimer = null;
     this.history = null;
     this.convInfo.clear();
-    this.set({ phase: "signed-out", gate: null, chat: emptyState, plaintext: {}, dms: {}, profiles: {}, voice: null, incomingCalls: [], callNotice: null, vaultProblem: null, historyMissing: false, transfer: null, transferRequests: [], gateway: "idle" });
+    this.set({ phase: "signed-out", gate: null, chat: emptyState, plaintext: {}, dms: {}, profiles: {}, blocks: [], voice: null, incomingCalls: [], callNotice: null, vaultProblem: null, historyMissing: false, transfer: null, transferRequests: [], gateway: "idle" });
     await voice?.reset();
     // Let queued saves land first, otherwise one could write state back after an erase.
     await e2ee?.close();
@@ -851,6 +855,32 @@ export class Controller {
     } catch {
       for (const id of wanted) this.profileAsked.delete(id);
     }
+  }
+
+  // ---------------------------------------------------------------- blocking
+
+  private async loadBlocks(): Promise<void> {
+    try {
+      const list = await this.o.api.get<schemas.BlockedUser[]>("/account/blocks");
+      this.set({ blocks: list.map((b) => b.userId) });
+    } catch {
+      // Keep what we had; the next sign-in tries again.
+    }
+  }
+
+  /** Stops new DMs both ways and hides their messages here. They are not told. */
+  async blockUser(userId: string): Promise<void> {
+    await this.guard(async () => {
+      await this.o.api.put(`/account/blocks/${userId}`);
+      this.set((s) => ({ blocks: s.blocks.includes(userId) ? s.blocks : [...s.blocks, userId] }));
+    });
+  }
+
+  async unblockUser(userId: string): Promise<void> {
+    await this.guard(async () => {
+      await this.o.api.delete(`/account/blocks/${userId}`);
+      this.set((s) => ({ blocks: s.blocks.filter((id) => id !== userId) }));
+    });
   }
 
   /** This account's own names, or null if none chosen yet. */

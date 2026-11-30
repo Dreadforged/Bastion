@@ -53,11 +53,28 @@ export function MemberList(props: {
               {state.profiles[m.userId] && <small title="Username"> @{state.profiles[m.userId]!.username}</small>}
               {isOwner && <small> owner</small>}
               {timedOut && <small> timed out</small>}
-              {!isMe && (
+              {!isMe && !state.blocks.includes(m.userId) && (
                 <button className="link" onClick={() => props.onMessage(m.userId)}>
                   Message
                 </button>
               )}
+              {!isMe &&
+                (state.blocks.includes(m.userId) ? (
+                  <button className="link" onClick={() => void controller.unblockUser(m.userId)}>
+                    Unblock
+                  </button>
+                ) : (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      if (confirm(`Block ${nameFor(state, m.userId, serverId)}? They are not told. You will not get new DMs or requests from each other, and their messages are hidden for you.`)) {
+                        void controller.blockUser(m.userId);
+                      }
+                    }}
+                  >
+                    Block
+                  </button>
+                ))}
               {manageable && (
                 <button className="link" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : m.userId)}>
                   {expanded ? "Close" : "Manage"}

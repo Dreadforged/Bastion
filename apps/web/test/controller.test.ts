@@ -121,6 +121,16 @@ describe("Controller moderation calls", () => {
     expect(calls[1]).toBe(`PATCH /servers/${S}/members/@me {"nick":"Nick"}`);
   });
 
+  it("blocks and unblocks through the account routes and keeps the list in state", async () => {
+    const { c, calls } = recording();
+    await c.blockUser(GUEST);
+    await c.blockUser(GUEST);
+    expect(c.getState().blocks).toEqual([GUEST]);
+    await c.unblockUser(GUEST);
+    expect(c.getState().blocks).toEqual([]);
+    expect(calls.map((x) => `${x.method} ${x.path}`)).toEqual([`PUT /account/blocks/${GUEST}`, `PUT /account/blocks/${GUEST}`, `DELETE /account/blocks/${GUEST}`]);
+  });
+
   it("sends voice moderation to the voice routes", async () => {
     const { c, calls } = recording();
     await c.endStream(S, GUEST, "loud");

@@ -1,6 +1,7 @@
 import type { schemas } from "@bastion/shared";
 import { useEffect, useState } from "react";
-import type { Controller } from "../lib/controller.js";
+import type { AppState, Controller } from "../lib/controller.js";
+import { BlockedPeople } from "./BlockedPeople.js";
 import { downloadJson } from "../lib/privacy.js";
 import { Devices } from "./Devices.js";
 import { ProfileSettings } from "./ProfileSettings.js";
@@ -13,7 +14,7 @@ const DELETE_REFUSALS: Record<string, string> = {
 };
 
 /** Settings, Privacy and data. */
-export function Settings({ controller }: { controller: Controller }) {
+export function Settings({ controller, state }: { controller: Controller; state: AppState }) {
   const [settings, setSettings] = useState<schemas.PrivacySettings | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -101,6 +102,8 @@ export function Settings({ controller }: { controller: Controller }) {
       </div>
 
       <ProfileSettings controller={controller} />
+
+      <BlockedPeople controller={controller} state={state} />
 
       <Devices controller={controller} />
 
