@@ -1,5 +1,5 @@
 import type { schemas } from "@bastion/shared";
-import type { Api } from "./http.js";
+import { ApiError, type Api } from "./http.js";
 
 /**
  * Passkey flows. The server speaks WebAuthn JSON (simplewebauthn); browsers
@@ -90,6 +90,34 @@ export class AuthClient {
     } finally {
       this.api.setTokens(null);
     }
+  }
+
+  /**
+   * New device: ask the account's signed-in devices to approve this one. Show `code` on screen so the
+   * person can check it matches, then call `register(token, name)` until it stops answering pending_approval.
+   */
+  requestDeviceApproval(email: string, deviceName: string): Promise<{ requestId: string; token: string; code: string; expiresAt: number }> {
+    return this.api.post("/auth/devices/requests", { email, deviceName }, { anonymous: true });
+  }
+
+  /** New device: has another device approved this request yet? Any other failure is thrown. */
+  async approvalReady(token: string): Promise<boolean> {
+    try {
+      await this.api.post("/auth/passkeys/register/options", { token }, { anonymous: true });
+      return true;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "pending_approval") return false;
+      throw err;
+    }
+  }
+
+  /** Signed-in device: requests waiting for approval. */
+  deviceRequests(): Promise<schemas.PendingDeviceRequest[]> {
+    return this.api.get("/auth/devices/requests");
+  }
+
+  answerDeviceRequest(id: string, approve: boolean): Promise<void> {
+    return this.api.post(`/auth/devices/requests/${id}/${approve ? "approve" : "deny"}`);
   }
 
   devices(): Promise<schemas.Device[]> {
