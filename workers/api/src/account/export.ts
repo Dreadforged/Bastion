@@ -1,5 +1,6 @@
 import type { schemas } from "@bastion/shared";
 import { getPrivacy } from "./privacy.js";
+import { getProfile } from "./profiles.js";
 
 const NOT_INCLUDED = [
   "Message text. Messages are end-to-end encrypted and the server only holds ciphertext it cannot read. Each device exports the readable history it holds (Settings, Privacy and data).",
@@ -69,6 +70,7 @@ export async function buildExport(db: D1Database, userId: string, serverIds: str
     exportedAt: now,
     account: { id: user.id, email: user.email, createdAt: user.created_at, recoveryCodeActive: user.recovery_hash !== null },
     privacy: await getPrivacy(db, userId),
+    profile: await getProfile(db, userId),
     devices: devices.map((d) => ({
       id: d.id,
       name: d.name,

@@ -301,6 +301,15 @@ describe("roles and moderation", () => {
     expect(assignOwn.status).toBe(403);
   });
 
+  it("lets a member set and clear their own nickname, and tells the server about it", async () => {
+    const set = await world.op(serverId, alice, { type: "member.nick", body: { nick: "Ali" } });
+    expect(set).toMatchObject({ status: 200, body: { userId: alice, nick: "Ali" } });
+    await world.settle();
+    expect(bobWs.frames.some((f) => f.t === "MEMBER_UPDATE" && f.d.userId === alice && f.d.nick === "Ali")).toBe(true);
+    const cleared = await world.op(serverId, alice, { type: "member.nick", body: { nick: null } });
+    expect(cleared.body.nick).toBeNull();
+  });
+
   it("keeps @everyone in place and undeletable", async () => {
     const moved = await world.op(serverId, owner, { type: "role.update", roleId: serverId, body: { position: 5 } });
     expect(moved.status).toBe(400);

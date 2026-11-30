@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Id } from "./ids.js";
+import { Profile } from "./profiles.js";
 
 /**
  * Privacy settings and the account data export.
@@ -42,6 +43,8 @@ export const AccountExport = z.object({
   exportedAt: z.number().int(),
   account: z.object({ id: Id, email: z.string(), createdAt: z.number().int(), recoveryCodeActive: z.boolean() }),
   privacy: PrivacySettings,
+  /** Username and display name, if the person chose them. */
+  profile: Profile.nullable(),
   devices: z.array(
     z.object({
       id: Id,

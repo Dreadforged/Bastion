@@ -1040,6 +1040,14 @@ export class ServerCore {
       }
 
       // -------------------------------------------------- members
+      case "member.nick": {
+        if (!snap.members.has(userId)) fail(403, "not_a_member");
+        this.sql.exec("UPDATE members SET nick = ? WHERE user_id = ?", op.body.nick, userId);
+        const after = this.load();
+        const member = this.memberPayload(after, userId);
+        this.emit({ users: after.members.keys(), event: event("MEMBER_UPDATE", member) });
+        return { status: 200, body: member };
+      }
       case "member.role.add":
       case "member.role.remove": {
         this.requireBase(snap, userId, P.MANAGE_ROLES);

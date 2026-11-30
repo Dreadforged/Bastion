@@ -101,6 +101,8 @@ async function serverOp(
   if (a === "members") {
     const userId = b === "@me" ? principal.userId : id(b);
     if (n === 4 && m === "DELETE") return { type: "member.remove", userId, body: await body(request, schemas.ReasonRequest) };
+    // Only your own nickname; there is no way to rename someone else.
+    if (n === 4 && m === "PATCH" && userId === principal.userId) return { type: "member.nick", body: await body(request, schemas.UpdateNicknameRequest) };
     if (n === 5 && c === "timeout") {
       if (m === "PUT") return { type: "member.timeout", userId, body: await body(request, schemas.TimeoutRequest) };
       if (m === "DELETE") return { type: "member.timeout.remove", userId, body: await body(request, schemas.ReasonRequest) };

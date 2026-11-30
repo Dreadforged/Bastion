@@ -19,6 +19,8 @@ export const LIMITS = {
   accountExport: { max: 3, windowMs: 60 * 60_000 },
   /** Account deletion attempts per user. */
   accountDelete: { max: 5, windowMs: 60 * 60_000 },
+  /** Username and display name changes per user. */
+  profileChange: { max: 10, windowMs: 60 * 60_000 },
   /** Age declarations per user, so an answer cannot be fished for by retrying. */
   ageDeclare: { max: 5, windowMs: 60 * 60_000 },
 } satisfies Record<string, Limit>;

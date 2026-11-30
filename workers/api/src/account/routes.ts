@@ -10,6 +10,7 @@ import { buildExport } from "./export.js";
 import type { FlagReader } from "../safety/flags.js";
 import { assertCanChoosePolicy, contactRules } from "./contact.js";
 import { getPrivacy, updatePrivacy } from "./privacy.js";
+import { getProfile, lookupProfiles, updateProfile } from "./profiles.js";
 
 export interface AccountRouteDeps {
   db: D1Database;
@@ -33,7 +34,8 @@ export async function handleAccount(request: Request, deps: AccountRouteDeps): P
   const { pathname } = new URL(request.url);
   if (pathname !== "/account" && !pathname.startsWith("/account/")) return null;
   const route = `${request.method} ${pathname}`;
-  if (route !== "DELETE /account" && route !== "GET /account/privacy" && route !== "PUT /account/privacy" && route !== "GET /account/export") {
+  const known = ["DELETE /account", "GET /account/privacy", "PUT /account/privacy", "GET /account/export", "GET /account/profile", "PUT /account/profile", "POST /account/profiles/lookup"];
+  if (!known.includes(route)) {
     return json({ error: "not_found" }, 404);
   }
 
@@ -58,6 +60,17 @@ export async function handleAccount(request: Request, deps: AccountRouteDeps): P
       const change = await body(request, schemas.UpdatePrivacyRequest);
       if (change.dmPolicy) await assertCanChoosePolicy(deps.db, deps.flags, principal.userId, change.dmPolicy);
       return json(await shown(await updatePrivacy(deps.db, principal.userId, change, deps.now())));
+    }
+
+    if (route === "GET /account/profile") return json(await getProfile(deps.db, principal.userId));
+    if (route === "PUT /account/profile") {
+      const change = await body(request, schemas.UpdateProfileRequest);
+      await limitAccount(deps.db, "profileChange", principal.userId, deps.now());
+      return json(await updateProfile(deps.db, principal.userId, change, deps.now()));
+    }
+    if (route === "POST /account/profiles/lookup") {
+      const { userIds } = await body(request, schemas.LookupProfilesRequest);
+      return json({ profiles: await lookupProfiles(deps.db, userIds) });
     }
 
     await limitAccount(deps.db, "accountExport", principal.userId, deps.now());

@@ -26,6 +26,8 @@ export const ServerOp = z.discriminatedUnion("type", [
   z.object({ type: z.literal("role.update"), roleId: Id, body: schemas.UpdateRoleRequest }),
   z.object({ type: z.literal("role.delete"), roleId: Id }),
 
+  /** Set or clear your own nickname in this server. */
+  z.object({ type: z.literal("member.nick"), body: schemas.UpdateNicknameRequest }),
   z.object({ type: z.literal("member.role.add"), userId: Id, roleId: Id }),
   z.object({ type: z.literal("member.role.remove"), userId: Id, roleId: Id }),
   /** Kick, or leave when userId is the caller. */
