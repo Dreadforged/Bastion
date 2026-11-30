@@ -2,6 +2,7 @@ import type { schemas } from "@bastion/shared";
 import { useEffect, useState } from "react";
 import type { Controller } from "../lib/controller.js";
 import { downloadJson } from "../lib/privacy.js";
+import { Devices } from "./Devices.js";
 
 const DELETE_REFUSALS: Record<string, string> = {
   owns_servers: "You own at least one server. Delete it or hand it on first, then try again.",
@@ -97,6 +98,8 @@ export function Settings({ controller }: { controller: Controller }) {
         <button onClick={() => void exportAccount()}>Export my account data</button>
         <button onClick={() => downloadJson("bastion-messages-export.json", controller.chatExport())}>Export messages on this device</button>
       </div>
+
+      <Devices controller={controller} />
 
       <h3>This device</h3>
       <p className="hint">

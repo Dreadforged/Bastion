@@ -721,6 +721,26 @@ export class Controller {
     return this.guard(() => this.o.api.put(`/servers/${serverId}/members/${userId}/timeout`, { seconds, ...(reason ? { reason } : {}) }));
   }
 
+  // ---------------------------------------------------------------- this account's devices
+
+  devices() {
+    return this.o.auth.devices();
+  }
+
+  /** New devices waiting for this one to approve them. */
+  deviceRequests() {
+    return this.o.auth.deviceRequests();
+  }
+
+  answerDeviceRequest(id: string, approve: boolean) {
+    return this.o.auth.answerDeviceRequest(id, approve);
+  }
+
+  /** Sign a device out and remove it from every encrypted conversation. Not the one you are using. */
+  revokeDevice(id: string) {
+    return this.o.auth.revokeDevice(id);
+  }
+
   /** Moderator: stop someone's screen share. Needs MUTE_MEMBERS. */
   endStream(serverId: string, userId: string, reason?: string) {
     return this.guard(() => this.o.api.post(`/servers/${serverId}/voice/${userId}/end-stream`, reason ? { reason } : {}));
