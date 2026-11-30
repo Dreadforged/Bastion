@@ -7,6 +7,7 @@ import { ErrorBoundary } from "./ErrorBoundary.js";
 import { MemberList } from "./Members.js";
 import { attachFile, Attachments, ReportButton } from "./MessageParts.js";
 import { adminTabs, ServerAdmin } from "./ServerAdmin.js";
+import { Home, PeoplePanel, PickAChannel } from "./Home.js";
 import { ChannelActions, ServerActions } from "./ServerActions.js";
 import { Settings } from "./Settings.js";
 import { CallAlerts, CallBar, VoiceParticipants, voiceErrorText } from "./Voice.js";
@@ -54,6 +55,7 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
           </button>
         ))}
         <button
+          className="action"
           title="Create a server"
           onClick={() => {
             const name = prompt("Server name");
@@ -63,6 +65,7 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
           +
         </button>
         <button
+          className="action"
           title="Join with an invite code"
           onClick={() => {
             const code = prompt("Invite code");
@@ -71,7 +74,7 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
         >
           Join
         </button>
-        <button title="Privacy and data" onClick={() => setView({ kind: "settings" })}>
+        <button className="action" title="Privacy and data" onClick={() => setView({ kind: "settings" })}>
           Privacy
         </button>
         <button className="signout" onClick={() => void controller.signOut()}>
@@ -136,10 +139,11 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
           {view.kind === "dm" && <DmView controller={controller} state={state} conversationId={view.conversationId} />}
           {view.kind === "settings" && <Settings controller={controller} state={state} />}
           {view.kind === "admin" && <ServerAdmin controller={controller} state={state} serverId={view.serverId} />}
-          {view.kind === "none" && <p className="empty">Pick a channel or a conversation.</p>}
+          {view.kind === "none" && (server ? <PickAChannel /> : <Home controller={controller} state={state} onOpenSettings={() => setView({ kind: "settings" })} />)}
         </ErrorBoundary>
       </main>
 
+      {!server && <PeoplePanel state={state} onOpen={(conversationId) => setView({ kind: "dm", conversationId })} />}
       {server && (
         <aside className="members">
           <MemberList
@@ -370,11 +374,14 @@ function DmList({ controller, state, view, onOpen }: { controller: Controller; s
         ))}
       </ul>
       <p className="hint">Open a server and choose Message next to someone to start a private conversation.</p>
-      <p className="hint">
-        Encrypted conversations are stored only on this device. On a private device, signing out keeps them here and they come back when you sign in again with your
-        passkey. On a shared device, signing out erases them. You can change this, or erase them now, in Privacy. Erased messages cannot be recovered, and a new device
-        never sees old messages.
-      </p>
+      <details className="explainer">
+        <summary>How your messages are stored</summary>
+        <p className="hint">
+          Encrypted conversations are stored only on this device. On a private device, signing out keeps them here and they come back when you sign in again with your
+          passkey. On a shared device, signing out erases them. You can change this, or erase them now, in Privacy. Erased messages cannot be recovered, and a new
+          device never sees old messages.
+        </p>
+      </details>
     </>
   );
 }

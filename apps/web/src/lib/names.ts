@@ -19,6 +19,7 @@ export function nameFor(state: { profiles: Record<string, schemas.Profile>; chat
 /** The ids worth looking names up for: members of this server, message authors, DM peers. */
 export function idsToName(state: { chat: ChatState; dms: Record<string, { peerId: string }> }, serverId: string | null): string[] {
   const ids = new Set<string>();
+  if (state.chat.userId) ids.add(state.chat.userId);
   const server = serverId ? state.chat.servers[serverId] : undefined;
   if (server) {
     for (const id of Object.keys(server.members)) ids.add(id);
