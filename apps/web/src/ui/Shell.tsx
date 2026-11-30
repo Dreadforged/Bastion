@@ -7,6 +7,7 @@ import { ErrorBoundary } from "./ErrorBoundary.js";
 import { MemberList } from "./Members.js";
 import { attachFile, Attachments, ReportButton } from "./MessageParts.js";
 import { adminTabs, ServerAdmin } from "./ServerAdmin.js";
+import { ChannelActions, ServerActions } from "./ServerActions.js";
 import { Settings } from "./Settings.js";
 import { CallAlerts, CallBar, VoiceParticipants, voiceErrorText } from "./Voice.js";
 
@@ -78,6 +79,15 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
           <>
             <h2>{server.server.name}</h2>
             <ChannelList controller={controller} serverId={server.server.id} state={state} view={view} onPick={pickChannel} />
+            <ServerActions
+              controller={controller}
+              state={state}
+              serverId={server.server.id}
+              onGone={() => {
+                setServerId(null);
+                setView({ kind: "none" });
+              }}
+            />
             {adminTabs(controller, server.server.id).length > 0 && (
               <button className={view.kind === "admin" ? "active" : ""} onClick={() => setView({ kind: "admin", serverId: server.server.id })}>
                 Moderation
@@ -115,7 +125,9 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
         )}
         <HistoryTransferPanel controller={controller} state={state} />
         <ErrorBoundary key={JSON.stringify(view)}>
-          {view.kind === "channel" && <ChannelView controller={controller} state={state} serverId={view.serverId} channelId={view.channelId} />}
+          {view.kind === "channel" && (
+            <ChannelView controller={controller} state={state} serverId={view.serverId} channelId={view.channelId} onGone={() => setView({ kind: "none" })} />
+          )}
           {view.kind === "dm" && <DmView controller={controller} state={state} conversationId={view.conversationId} />}
           {view.kind === "settings" && <Settings controller={controller} />}
           {view.kind === "admin" && <ServerAdmin controller={controller} state={state} serverId={view.serverId} />}
@@ -225,7 +237,8 @@ function ChannelList(props: {
   );
 }
 
-function ChannelView({ controller, state, serverId, channelId }: { controller: Controller; state: AppState; serverId: string; channelId: string }) {
+function ChannelView({ controller, state, serverId, channelId, onGone }: { controller: Controller; state: AppState; serverId: string; channelId: string; onGone: () => void }) {
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const channel = state.chat.servers[serverId]?.channels[channelId];
   const messages = state.chat.messages[channelId] ?? [];
   const typing = typingUsers(state.chat, channelId, Date.now());
@@ -243,6 +256,7 @@ function ChannelView({ controller, state, serverId, channelId }: { controller: C
     <>
       <header>
         <h2># {channel.name}</h2>
+        <ChannelActions controller={controller} serverId={serverId} channelId={channelId} name={channel.name} onGone={onGone} />
       </header>
       <ol className="messages">
         {messages.map((m) => {
@@ -251,7 +265,27 @@ function ChannelView({ controller, state, serverId, channelId }: { controller: C
             <li key={m.id}>
               <b>{shortId(m.authorId)}</b> <time>{new Date(m.createdAt).toLocaleTimeString()}</time>
               {m.editedAt !== null && <small> (edited)</small>}
-              {(!payload || payload.text !== "") && <p className={payload ? "" : "locked"}>{payload ? payload.text : "This device cannot read this message."}</p>}
+              {editing?.id === m.id ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void controller.editMessage(serverId, channelId, m.id, editing.text).then(() => setEditing(null));
+                  }}
+                >
+                  <input aria-label="Edit message" autoFocus value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })} />{" "}
+                  <button>Save</button>{" "}
+                  <button type="button" onClick={() => setEditing(null)}>
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                (!payload || payload.text !== "") && <p className={payload ? "" : "locked"}>{payload ? payload.text : "This device cannot read this message."}</p>
+              )}
+              {m.authorId === me && payload && editing?.id !== m.id && (
+                <button className="link" onClick={() => setEditing({ id: m.id, text: payload.text })}>
+                  Edit
+                </button>
+              )}
               {payload && payload.attachments.length > 0 && <Attachments controller={controller} list={payload.attachments} />}
               {(m.authorId === me || canModerate) && (
                 <button className="link" onClick={() => void controller.deleteMessage(serverId, channelId, m.id)}>

@@ -440,7 +440,7 @@ export class Controller {
     this.set((s) => ({ chat: applyEvent(s.chat, name, data) }));
     if (name === "MESSAGE_CREATE" || name === "MESSAGE_UPDATE") {
       const parsed = (data as schemas.Message | undefined)?.id ? (data as schemas.Message) : null;
-      if (parsed) void this.decrypt([parsed]);
+      if (parsed) void this.decrypt([parsed], name === "MESSAGE_UPDATE");
     } else if (name === "CONVERSATION_UPDATE") {
       const id = (data as { conversationId: string }).conversationId;
       void this.voiceService?.handleConversationUpdate(id).catch(() => undefined);
@@ -570,6 +570,31 @@ export class Controller {
     return this.guard(() => this.o.api.post(`/servers/${serverId}/channels`, { name, kind }));
   }
 
+  /** Needs the Administrator permission. */
+  renameServer(serverId: string, name: string) {
+    return this.guard(() => this.o.api.patch(`/servers/${serverId}`, { name }));
+  }
+
+  /** Owner only. Deletes the server and everything in it for everyone. */
+  deleteServer(serverId: string) {
+    return this.guard(() => this.o.api.delete(`/servers/${serverId}`));
+  }
+
+  /** Leave a server you do not own. */
+  leaveServer(serverId: string) {
+    return this.guard(() => this.o.api.delete(`/servers/${serverId}/members/@me`, {}));
+  }
+
+  /** Needs Manage Channels. */
+  renameChannel(serverId: string, channelId: string, name: string) {
+    return this.guard(() => this.o.api.patch(`/servers/${serverId}/channels/${channelId}`, { name }));
+  }
+
+  /** Needs Manage Channels. Deletes the channel and its messages for everyone. */
+  deleteChannel(serverId: string, channelId: string) {
+    return this.guard(() => this.o.api.delete(`/servers/${serverId}/channels/${channelId}`));
+  }
+
   createInvite(serverId: string) {
     return this.guard(() => this.o.api.post<schemas.Invite>(`/servers/${serverId}/invites`, {}));
   }
@@ -623,11 +648,12 @@ export class Controller {
     });
   }
 
-  private async decrypt(messages: schemas.Message[]) {
+  /** `edited` forces a fresh read: an edit reuses the message id but carries new ciphertext. */
+  private async decrypt(messages: schemas.Message[], edited = false) {
     if (!this.e2ee) return;
     for (const m of messages) {
-      if (m.id in this.state.plaintext && this.state.plaintext[m.id] !== null) continue;
-      const payload = await this.e2ee.decryptChannelMessage(m);
+      if (!edited && m.id in this.state.plaintext && this.state.plaintext[m.id] !== null) continue;
+      const payload = await this.e2ee.decryptChannelMessage(m, edited);
       // Our own send can finish while this was waiting; don't wipe what it stored.
       this.set((s) => (payload === null && s.plaintext[m.id] ? {} : { plaintext: { ...s.plaintext, [m.id]: payload } }));
     }
@@ -674,6 +700,24 @@ export class Controller {
   /** Download and decrypt an attachment. */
   fetchAttachment(attachment: Attachment) {
     return this.guard(() => downloadAttachment(this.o.api, attachment, this.o.uploadFetch));
+  }
+
+  /**
+   * Replace the text of one of your own messages. The new text is encrypted as a fresh message
+   * and swapped in; attachments stay as they were. Devices that were offline when you edited
+   * may keep showing the old text.
+   */
+  async editMessage(serverId: string, channelId: string, messageId: string, text: string): Promise<void> {
+    const body = text.trim();
+    const current = this.state.plaintext[messageId];
+    if (!body && !(current && current.attachments.length > 0)) return;
+    await this.guard(async () => {
+      if (!this.e2ee) throw new Error("encryption_not_ready");
+      const { ciphertext, epoch, payload } = await this.e2ee.encryptForChannel(channelId, body, current?.attachments ?? []);
+      const updated = await this.o.api.patch<schemas.Message>(`/servers/${serverId}/channels/${channelId}/messages/${messageId}`, { ciphertext, epoch });
+      this.e2ee.rememberEdit(messageId, updated.ciphertext, payload);
+      this.set((s) => ({ chat: applyEvent(s.chat, "MESSAGE_UPDATE", updated), plaintext: { ...s.plaintext, [messageId]: payload } }));
+    });
   }
 
   deleteMessage(serverId: string, channelId: string, messageId: string) {

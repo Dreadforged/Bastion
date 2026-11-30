@@ -200,6 +200,8 @@ export class E2ee {
   private readonly cursor = new Map<string, number>();
   private readonly channelConv = new Map<string, string>();
   private readonly sent = new Map<string, MessagePayload>();
+  /** Message id to the ciphertext of our latest edit of it. Memory only. */
+  private readonly editEcho = new Map<string, string>();
   private readonly log = new Map<string, DecryptedMessage[]>();
   private readonly syncing = new Map<string, Promise<SyncResult>>();
   /** Conversations made only to key a DM call. They are groups to sync, never chats to show. */
@@ -650,14 +652,21 @@ export class E2ee {
     return { ciphertext: toB64(bytes), epoch: this.o.mls.epoch(gid), payload };
   }
 
+  /** Our own edit: remember the new text, and which ciphertext it was, so the echo from the server is not decrypted. */
+  rememberEdit(messageId: string, ciphertext: string, payload: MessagePayload): void {
+    this.sent.set(messageId, payload);
+    this.editEcho.set(messageId, ciphertext);
+  }
+
   /** Remember what we sent: MLS cannot decrypt a sender's own messages. */
   rememberSent(messageId: string, payload: MessagePayload): void {
     this.sent.set(messageId, payload);
   }
 
   /** Read a channel message, or null if this device can't (joined later, lost state, wrong epoch). */
-  async decryptChannelMessage(message: schemas.Message): Promise<MessagePayload | null> {
-    const own = this.sent.get(message.id);
+  async decryptChannelMessage(message: schemas.Message, edited = false): Promise<MessagePayload | null> {
+    // An edit keeps the message id, so the remembered text is stale unless it is our own edit coming back.
+    const own = edited ? (this.editEcho.get(message.id) === message.ciphertext ? this.sent.get(message.id) : undefined) : this.sent.get(message.id);
     if (own) return own;
     const id = this.channelConv.get(message.channelId);
     if (!id || !this.isKnown(id)) return null;

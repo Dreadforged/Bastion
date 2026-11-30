@@ -86,6 +86,30 @@ describe.skipIf(!built)("E2ee over the crypto crate", () => {
     expect(server.devices.get("A1")!.packages.length).toBe(50);
   });
 
+  it("an edited message reads as the new text for others, and our own edit is not decrypted again", async () => {
+    const { make } = await setup();
+    const alice = make("ALICE", "A1");
+    const bob = make("BOB", "B1");
+    await alice.publishKeys();
+    await bob.publishKeys();
+    await alice.openChannel("S1", "C1", ["ALICE", "BOB"]);
+    await bob.openChannel("S1", "C1", ["ALICE", "BOB"]);
+
+    const first = await alice.encryptForChannel("C1", "first draft");
+    alice.rememberSent("M1", first.payload);
+    const original = { id: "M1", serverId: "S1", channelId: "C1", authorId: "ALICE", ciphertext: first.ciphertext, epoch: first.epoch, createdAt: 1, editedAt: null };
+    expect((await bob.decryptChannelMessage(original))?.text).toBe("first draft");
+
+    const second = await alice.encryptForChannel("C1", "final text");
+    alice.rememberEdit("M1", second.ciphertext, second.payload);
+    const edited = { ...original, ciphertext: second.ciphertext, epoch: second.epoch, editedAt: 2 };
+    // Without the edit flag the remembered first draft wins; with it, Bob reads the new ciphertext.
+    expect((await bob.decryptChannelMessage(edited))?.text).toBe("first draft");
+    expect((await bob.decryptChannelMessage(edited, true))?.text).toBe("final text");
+    // Alice's own edit coming back from the server is answered from memory, not decrypted.
+    expect((await alice.decryptChannelMessage(edited, true))?.text).toBe("final text");
+  });
+
   it("encrypts channel messages for every member device", async () => {
     const { make } = await setup();
     const alice = make("ALICE", "A1");

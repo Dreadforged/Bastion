@@ -83,6 +83,23 @@ describe("Controller moderation calls", () => {
     return { c, calls };
   }
 
+  it("sends server and channel management to the right routes", async () => {
+    const { c, calls } = recording();
+    await c.renameServer(S, "New name");
+    await c.leaveServer(S);
+    await c.deleteServer(S);
+    await c.renameChannel(S, C, "renamed");
+    await c.deleteChannel(S, C);
+    expect(calls.map((x) => `${x.method} ${x.path}`)).toEqual([
+      `PATCH /servers/${S}`,
+      `DELETE /servers/${S}/members/@me`,
+      `DELETE /servers/${S}`,
+      `PATCH /servers/${S}/channels/${C}`,
+      `DELETE /servers/${S}/channels/${C}`,
+    ]);
+    expect(calls[0]!.body).toEqual({ name: "New name" });
+  });
+
   it("sends voice moderation to the voice routes", async () => {
     const { c, calls } = recording();
     await c.endStream(S, GUEST, "loud");
