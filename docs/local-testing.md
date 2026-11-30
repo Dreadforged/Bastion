@@ -1,6 +1,6 @@
 # Testing Bastion on your own computer
 
-Everything here runs on your PC only. Nothing is sent to the internet. You need Node.js 20 or newer, Rust, and wasm-pack (all already installed on the dev machine).
+Everything here runs on your PC only. Nothing is sent to the internet. You need Node.js 20 or newer, Rust, and wasm-pack. [getting-started.md](getting-started.md) explains how to install them.
 
 Use Chrome or Edge. Passkeys on localhost work in both.
 
