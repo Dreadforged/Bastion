@@ -1,4 +1,4 @@
-import { schemas } from "@bastion/shared";
+import { Id, schemas } from "@bastion/shared";
 import type { UserSession } from "@bastion/durable";
 import { AuthError } from "../auth/errors.js";
 import { limitAccount } from "../auth/rate-limit.js";
@@ -11,6 +11,7 @@ import type { FlagReader } from "../safety/flags.js";
 import { assertCanChoosePolicy, contactRules } from "./contact.js";
 import { getPrivacy, updatePrivacy } from "./privacy.js";
 import { getProfile, lookupProfiles, updateProfile } from "./profiles.js";
+import { addBlock, listBlocks, removeBlock } from "./blocks.js";
 
 export interface AccountRouteDeps {
   db: D1Database;
@@ -35,7 +36,9 @@ export async function handleAccount(request: Request, deps: AccountRouteDeps): P
   if (pathname !== "/account" && !pathname.startsWith("/account/")) return null;
   const route = `${request.method} ${pathname}`;
   const known = ["DELETE /account", "GET /account/privacy", "PUT /account/privacy", "GET /account/export", "GET /account/profile", "PUT /account/profile", "POST /account/profiles/lookup"];
-  if (!known.includes(route)) {
+  const blockTarget = pathname.match(/^\/account\/blocks\/([^/]+)$/)?.[1];
+  const isBlockRoute = route === "GET /account/blocks" || (blockTarget !== undefined && (request.method === "PUT" || request.method === "DELETE"));
+  if (!known.includes(route) && !isBlockRoute) {
     return json({ error: "not_found" }, 404);
   }
 
@@ -62,6 +65,14 @@ export async function handleAccount(request: Request, deps: AccountRouteDeps): P
       return json(await shown(await updatePrivacy(deps.db, principal.userId, change, deps.now())));
     }
 
+    if (route === "GET /account/blocks") return json(await listBlocks(deps.db, principal.userId));
+    if (blockTarget !== undefined) {
+      const target = Id.safeParse(blockTarget);
+      if (!target.success) throw new HttpError(400, "invalid_request");
+      if (request.method === "PUT") await addBlock(deps.db, principal.userId, target.data, deps.now());
+      else await removeBlock(deps.db, principal.userId, target.data);
+      return json(null, 204);
+    }
     if (route === "GET /account/profile") return json(await getProfile(deps.db, principal.userId));
     if (route === "PUT /account/profile") {
       const change = await body(request, schemas.UpdateProfileRequest);

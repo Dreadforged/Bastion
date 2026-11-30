@@ -45,6 +45,8 @@ export const AccountExport = z.object({
   privacy: PrivacySettings,
   /** Username and display name, if the person chose them. */
   profile: Profile.nullable(),
+  /** Ids of people this account has blocked. */
+  blocks: z.array(Id),
   devices: z.array(
     z.object({
       id: Id,

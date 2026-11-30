@@ -29,3 +29,4 @@ export * from "./files.js";
 export * from "./account.js";
 export * from "./transfers.js";
 export * from "./profiles.js";
+export * from "./blocks.js";

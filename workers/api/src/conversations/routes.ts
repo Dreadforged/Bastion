@@ -1,5 +1,6 @@
 import { schemas } from "@bastion/shared";
 import type { Conversation, ConversationOpInput, ConversationReply } from "@bastion/durable";
+import { blockedEitherWay } from "../account/blocks.js";
 import { contactRules, type SharesServer } from "../account/contact.js";
 import type { FlagReader } from "../safety/flags.js";
 import { AuthError } from "../auth/errors.js";
@@ -135,6 +136,8 @@ async function create(deps: ConversationRouteDeps, principal: Principal, request
     if (existing?.status === "declined") throw new HttpError(403, "cannot_message_user");
     let status: "active" | "request" = "active";
     if (!existing) {
+      // Same answer as a closed inbox, so a block cannot be told apart from a person who accepts no DMs.
+      if (await blockedEitherWay(db, principal.userId, req.userId)) throw new HttpError(403, "cannot_message_user");
       const rules = await contactRules(db, deps.flags, req.userId);
       if (rules.policy === "nobody") throw new HttpError(403, "cannot_message_user");
       if (rules.policy === "requests" && !(await (deps.sharesServer?.(principal.userId, req.userId) ?? false))) {

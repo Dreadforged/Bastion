@@ -1,5 +1,6 @@
 import type { schemas } from "@bastion/shared";
 import { getPrivacy } from "./privacy.js";
+import { listBlocks } from "./blocks.js";
 import { getProfile } from "./profiles.js";
 
 const NOT_INCLUDED = [
@@ -71,6 +72,7 @@ export async function buildExport(db: D1Database, userId: string, serverIds: str
     account: { id: user.id, email: user.email, createdAt: user.created_at, recoveryCodeActive: user.recovery_hash !== null },
     privacy: await getPrivacy(db, userId),
     profile: await getProfile(db, userId),
+    blocks: (await listBlocks(db, userId)).map((b) => b.userId),
     devices: devices.map((d) => ({
       id: d.id,
       name: d.name,
