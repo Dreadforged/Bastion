@@ -73,7 +73,8 @@ export async function handleAccount(request: Request, deps: AccountRouteDeps): P
       else await removeBlock(deps.db, principal.userId, target.data);
       return json(null, 204);
     }
-    if (route === "GET /account/profile") return json(await getProfile(deps.db, principal.userId));
+    // Wrapped: a bare null would be sent as an empty body, which browsers cannot parse as JSON.
+    if (route === "GET /account/profile") return json({ profile: await getProfile(deps.db, principal.userId) });
     if (route === "PUT /account/profile") {
       const change = await body(request, schemas.UpdateProfileRequest);
       await limitAccount(deps.db, "profileChange", principal.userId, deps.now());

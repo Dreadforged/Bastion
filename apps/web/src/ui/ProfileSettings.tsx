@@ -18,14 +18,20 @@ export function ProfileSettings({ controller }: { controller: Controller }) {
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    // A late answer must not overwrite what the person has started typing (or an earlier, repeated load).
+    let current = true;
     controller.myProfile().then(
       (p) => {
+        if (!current) return;
         setUsername(p?.username ?? "");
         setDisplayName(p?.displayName ?? "");
         setLoaded(true);
       },
-      () => setMessage("Could not load your names."),
+      () => current && setMessage("Could not load your names."),
     );
+    return () => {
+      current = false;
+    };
   }, [controller]);
 
   async function save() {

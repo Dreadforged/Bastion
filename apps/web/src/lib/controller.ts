@@ -885,7 +885,7 @@ export class Controller {
 
   /** This account's own names, or null if none chosen yet. */
   async myProfile(): Promise<schemas.Profile | null> {
-    return this.o.api.get<schemas.Profile | null>("/account/profile");
+    return (await this.o.api.get<{ profile: schemas.Profile | null }>("/account/profile")).profile;
   }
 
   /** Throws ApiError `username_taken` (409) or `username_required` (400). */

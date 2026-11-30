@@ -48,7 +48,7 @@ async function call(method: string, path: string, as: { token: string } | null, 
 describe("profiles", () => {
   it("has none to begin with, and needs sign-in", async () => {
     const me = await signedIn();
-    expect(await call("GET", "/account/profile", me)).toEqual({ status: 200, body: null });
+    expect(await call("GET", "/account/profile", me)).toEqual({ status: 200, body: { profile: null } });
     expect((await call("GET", "/account/profile", null)).status).toBe(401);
   });
 
@@ -61,7 +61,7 @@ describe("profiles", () => {
     // Changing only the display name keeps the username.
     expect((await call("PUT", "/account/profile", me, { displayName: "Countess" })).body).toEqual({ username: "ada.lovelace", displayName: "Countess" });
     expect((await call("PUT", "/account/profile", me, { displayName: null })).body).toEqual({ username: "ada.lovelace", displayName: null });
-    expect((await call("GET", "/account/profile", me)).body).toEqual({ username: "ada.lovelace", displayName: null });
+    expect((await call("GET", "/account/profile", me)).body).toEqual({ profile: { username: "ada.lovelace", displayName: null } });
   });
 
   it("asks for a username on the first save", async () => {
