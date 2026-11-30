@@ -218,8 +218,15 @@ fn exporter_agrees_between_members_and_separates_contexts() {
     assert_eq!(a, b);
     // A different call, label or length gives unrelated bytes.
     assert_ne!(a, c[0].export_secret(GROUP, VOICE, b"room-2", 32).unwrap());
-    assert_ne!(a, c[0].export_secret(GROUP, "bastion/voice/v2", b"room-1", 32).unwrap());
-    assert_ne!(a[..16], c[0].export_secret(GROUP, VOICE, b"room-1", 16).unwrap()[..]);
+    assert_ne!(
+        a,
+        c[0].export_secret(GROUP, "bastion/voice/v2", b"room-1", 32)
+            .unwrap()
+    );
+    assert_ne!(
+        a[..16],
+        c[0].export_secret(GROUP, VOICE, b"room-1", 16).unwrap()[..]
+    );
 }
 
 #[test]
@@ -234,8 +241,14 @@ fn exporter_changes_every_epoch_and_removed_members_lose_it() {
     c[2].receive(GROUP, &out.commit).unwrap();
     let after = c[0].export_secret(GROUP, VOICE, b"room", 32).unwrap();
     assert_ne!(before, after);
-    assert_eq!(after, c[1].export_secret(GROUP, VOICE, b"room", 32).unwrap());
-    assert_eq!(after, c[2].export_secret(GROUP, VOICE, b"room", 32).unwrap());
+    assert_eq!(
+        after,
+        c[1].export_secret(GROUP, VOICE, b"room", 32).unwrap()
+    );
+    assert_eq!(
+        after,
+        c[2].export_secret(GROUP, VOICE, b"room", 32).unwrap()
+    );
 
     // Carol is removed: she keeps the old key but can't reach the new one.
     let out = c[0].remove_members(GROUP, &[b"carol".to_vec()]).unwrap();
@@ -243,7 +256,10 @@ fn exporter_changes_every_epoch_and_removed_members_lose_it() {
     c[1].receive(GROUP, &out.commit).unwrap();
     let newest = c[0].export_secret(GROUP, VOICE, b"room", 32).unwrap();
     assert_ne!(newest, after);
-    assert_eq!(newest, c[1].export_secret(GROUP, VOICE, b"room", 32).unwrap());
+    assert_eq!(
+        newest,
+        c[1].export_secret(GROUP, VOICE, b"room", 32).unwrap()
+    );
     assert_eq!(c[2].receive(GROUP, &out.commit).unwrap(), Incoming::Removed);
     assert!(c[2].export_secret(GROUP, VOICE, b"room", 32).is_err());
 }
