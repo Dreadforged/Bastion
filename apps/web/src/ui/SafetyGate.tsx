@@ -112,5 +112,7 @@ export function errorText(code: string): string {
   if (code === "underage") return "Sorry, Bastion isn't available to people under 13.";
   if (code === "account_blocked") return "This account can't be used.";
   if (code === "rate_limited") return "Too many tries. Please wait a while.";
+  // A saved sign-in that has expired or was ended elsewhere. Not an error worth alarming anyone over.
+  if (code === "unauthorized" || code === "invalid_token") return "Your sign-in ended. Please sign in again.";
   return "Something went wrong. Please try again.";
 }
