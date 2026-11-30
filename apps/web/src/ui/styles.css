@@ -48,6 +48,10 @@ button.link { background: none; border: 0; padding: 0 .25rem; color: LinkText; t
 .settings { padding: 1rem; overflow: auto; max-width: 40rem; }
 .settings h3 { margin: 1.25rem 0 .25rem; font-size: 1rem; }
 .settings .controls { display: flex; flex-wrap: wrap; gap: .5rem; }
+.settings form { display: grid; gap: .5rem; max-width: 24rem; justify-items: start; }
+.settings form label { display: grid; gap: .2rem; width: 100%; }
+.settings form input { padding: .4rem; }
+.settings ul.devices { padding-left: 1.1rem; }
 
 .dev-picker { max-width: 26rem; margin: 0 auto 4rem; padding: 0 1rem; display: grid; gap: .5rem; border-top: 1px dashed currentColor; }
 .dev-picker ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .4rem; }

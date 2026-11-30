@@ -243,5 +243,78 @@ for (const size of sizes) {
       await expect(page.getByRole("navigation", { name: "Servers" })).toBeVisible();
       expect(await page.evaluate(() => localStorage.getItem("bastion.device-kind"))).toBe("shared");
     });
+
+    test("recovery code and add-device screens", async ({ page }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: "Use a recovery code" }).click();
+      await expect(page.getByLabel("Recovery code")).toBeVisible();
+      await check(page, "recover", size.name);
+      await page.getByRole("button", { name: "Back" }).click();
+      await page.getByRole("button", { name: "Add this device" }).click();
+      await expect(page.getByRole("button", { name: "Ask my other device to approve" })).toBeVisible();
+      await check(page, "add-device", size.name);
+    });
+
+    test("names, devices and blocked people in settings", async ({ page }) => {
+      await signInAs(page, "alice");
+      await page.getByRole("navigation", { name: "Servers" }).getByRole("button", { name: "Privacy", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Your names" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Sign-in and devices" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Blocked people" })).toBeVisible();
+      await page.getByLabel("Username").fill("alice_visual");
+      await page.getByLabel("Display name (optional)").fill("Alice " + "W".repeat(26));
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Saved.")).toBeVisible();
+      await check(page, "settings-names", size.name);
+      // A name the server refuses is explained in words.
+      await page.getByLabel("Username").fill("admin");
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText(/Usernames are 3 to 32/)).toBeVisible();
+      await check(page, "settings-names-error", size.name);
+    });
+
+    test("server and channel actions, nickname and blocking", async ({ page }) => {
+      await signInAs(page, "alice");
+      await page.getByRole("navigation", { name: "Servers" }).getByRole("button").nth(1).click();
+      const sidebar = page.locator(".sidebar");
+      await expect(sidebar.getByRole("button", { name: "Rename server" })).toBeVisible();
+      await expect(sidebar.getByRole("button", { name: "Add text channel" })).toBeVisible();
+      await expect(sidebar.getByRole("button", { name: "Add voice channel" })).toBeVisible();
+      await sidebar.getByRole("button", { name: "Delete server…" }).click();
+      await expect(sidebar.getByRole("button", { name: "Yes, delete it" })).toBeVisible();
+      await check(page, "server-delete-confirm", size.name);
+      await sidebar.getByRole("button", { name: "Cancel" }).click();
+
+      // Nickname round trip through the server.
+      page.once("dialog", (d) => void d.accept("Nick " + "N".repeat(20)));
+      await sidebar.getByRole("button", { name: "My nickname here" }).click();
+      await expect(page.locator(".members")).toContainText("Nick NNNN");
+      await check(page, "server-nickname", size.name);
+      page.once("dialog", (d) => void d.accept(""));
+      await sidebar.getByRole("button", { name: "My nickname here" }).click();
+      await expect(page.locator(".members")).not.toContainText("Nick NNNN");
+
+      // Channel header actions.
+      await sidebar.locator("ul button").first().click();
+      const header = page.locator("main header").first();
+      await expect(header.getByRole("button", { name: "Rename" })).toBeVisible();
+      await header.getByRole("button", { name: "Delete…" }).click();
+      await expect(header.getByRole("button", { name: "Yes, delete it" })).toBeVisible();
+      await check(page, "channel-delete-confirm", size.name);
+      await header.getByRole("button", { name: "Cancel" }).click();
+
+      // Block someone from the member list, see it in settings, and undo it.
+      const members = page.locator(".members");
+      page.once("dialog", (d) => void d.accept());
+      await members.getByRole("button", { name: "Block" }).first().click();
+      await expect(members.getByRole("button", { name: "Unblock" })).toBeVisible();
+      await check(page, "member-blocked", size.name);
+      await page.getByRole("navigation", { name: "Servers" }).getByRole("button", { name: "Privacy", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Blocked people" })).toBeVisible();
+      await page.getByRole("heading", { name: "Blocked people" }).scrollIntoViewIfNeeded();
+      await check(page, "settings-blocked", size.name);
+      await page.getByRole("button", { name: "Unblock" }).first().click();
+      await expect(page.getByText("You have not blocked anyone.")).toBeVisible();
+    });
   });
 }
