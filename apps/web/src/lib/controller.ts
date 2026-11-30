@@ -1,4 +1,4 @@
-import { newId, Permission, computePermissions, EventPayloads, type EventName, type ReadyPayload, type schemas } from "@bastion/shared";
+import { newId, Permission, computePermissions, EventPayloads, schemas, type EventName, type ReadyPayload } from "@bastion/shared";
 import type { CallOptions, QualityTier } from "../voice/call.js";
 import { VoiceService, type VoiceUi } from "../voice/service.js";
 import { AuthClient } from "./auth.js";
@@ -30,6 +30,8 @@ export interface AppState {
   /** Decrypted channel messages by message id; null means this device can't read it. */
   plaintext: Record<string, schemas.MessagePayload | null>;
   dms: Record<string, DirectChat>;
+  /** Names of people seen so far, by user id. People who never chose a name are absent. */
+  profiles: Record<string, schemas.Profile>;
   /** The call this device is in (voice channel or DM), if any. */
   voice: VoiceUi | null;
   /** DM calls ringing for this person that nobody has answered. */
@@ -87,6 +89,7 @@ export class Controller {
     chat: emptyState,
     plaintext: {},
     dms: {},
+    profiles: {},
     voice: null,
     incomingCalls: [],
     callNotice: null,
@@ -539,7 +542,7 @@ export class Controller {
     this.historyTimer = null;
     this.history = null;
     this.convInfo.clear();
-    this.set({ phase: "signed-out", gate: null, chat: emptyState, plaintext: {}, dms: {}, voice: null, incomingCalls: [], callNotice: null, vaultProblem: null, historyMissing: false, transfer: null, transferRequests: [], gateway: "idle" });
+    this.set({ phase: "signed-out", gate: null, chat: emptyState, plaintext: {}, dms: {}, profiles: {}, voice: null, incomingCalls: [], callNotice: null, vaultProblem: null, historyMissing: false, transfer: null, transferRequests: [], gateway: "idle" });
     await voice?.reset();
     // Let queued saves land first, otherwise one could write state back after an erase.
     await e2ee?.close();
@@ -831,6 +834,42 @@ export class Controller {
   }
 
   // ---------------------------------------------------------------- privacy and data
+
+  // ---------------------------------------------------------------- names
+
+  /** People we already asked about, so people with no profile are not asked about again and again. */
+  private profileAsked = new Set<string>();
+
+  /** Fetch names for people not seen yet. Quiet on failure: the app falls back to short ids. */
+  async ensureProfiles(userIds: readonly string[]): Promise<void> {
+    const wanted = [...new Set(userIds)].filter((id) => id && !this.profileAsked.has(id)).slice(0, schemas.LOOKUP_LIMIT);
+    if (wanted.length === 0) return;
+    for (const id of wanted) this.profileAsked.add(id);
+    try {
+      const { profiles } = await this.o.api.post<schemas.LookupProfilesResponse>("/account/profiles/lookup", { userIds: wanted });
+      this.set((s) => ({ profiles: { ...s.profiles, ...profiles } }));
+    } catch {
+      for (const id of wanted) this.profileAsked.delete(id);
+    }
+  }
+
+  /** This account's own names, or null if none chosen yet. */
+  async myProfile(): Promise<schemas.Profile | null> {
+    return this.o.api.get<schemas.Profile | null>("/account/profile");
+  }
+
+  /** Throws ApiError `username_taken` (409) or `username_required` (400). */
+  async saveProfile(change: schemas.UpdateProfileRequest): Promise<schemas.Profile> {
+    const saved = await this.o.api.put<schemas.Profile>("/account/profile", change);
+    const me = this.state.chat.userId;
+    if (me) this.set((s) => ({ profiles: { ...s.profiles, [me]: saved } }));
+    return saved;
+  }
+
+  /** Your nickname in one server. Pass null to go back to your display name. */
+  setNickname(serverId: string, nick: string | null) {
+    return this.guard(() => this.o.api.patch(`/servers/${serverId}/members/@me`, { nick }));
+  }
 
   getPrivacy() {
     return this.o.api.get<schemas.PrivacySettings>("/account/privacy");

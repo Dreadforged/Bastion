@@ -100,6 +100,27 @@ describe("Controller moderation calls", () => {
     expect(calls[0]!.body).toEqual({ name: "New name" });
   });
 
+  it("asks for names once per person and sets a nickname on the member route", async () => {
+    const calls: string[] = [];
+    const api = new Api({
+      baseUrl: "",
+      store: new MemoryTokenStore({ accessToken: "a".repeat(43), refreshToken: "r".repeat(43), accessExpiresAt: Date.now() + 1e6, refreshExpiresAt: Date.now() + 1e7 } as never),
+      fetch: async (url: string | URL | Request, init?: RequestInit) => {
+        const u = new URL(String(url), "http://h");
+        calls.push(`${init?.method ?? "GET"} ${u.pathname} ${init?.body ?? ""}`);
+        return new Response(JSON.stringify({ profiles: { [OWNER]: { username: "own", displayName: null } } }), { status: 200 });
+      },
+    });
+    const c = new Controller({ api, auth: new AuthClient(api), createMls: () => { throw new Error("unused"); }, gatewayUrl: "ws://h" });
+    await c.ensureProfiles([OWNER, OWNER, GUEST]);
+    await c.ensureProfiles([OWNER, GUEST]);
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0]!.split(" ").slice(2).join(" "))).toEqual({ userIds: [OWNER, GUEST] });
+    expect(c.getState().profiles[OWNER]).toEqual({ username: "own", displayName: null });
+    await c.setNickname(S, "Nick");
+    expect(calls[1]).toBe(`PATCH /servers/${S}/members/@me {"nick":"Nick"}`);
+  });
+
   it("sends voice moderation to the voice routes", async () => {
     const { c, calls } = recording();
     await c.endStream(S, GUEST, "loud");

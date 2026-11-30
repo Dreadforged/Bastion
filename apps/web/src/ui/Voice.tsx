@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { schemas } from "@bastion/shared";
 import type { AppState, Controller } from "../lib/controller.js";
+import { nameFor } from "../lib/names.js";
 import type { VoiceUi } from "../voice/service.js";
 
 /** Short stand-in for a user id until profiles exist. */
@@ -44,12 +45,15 @@ export function VoiceParticipants({
   channelId,
   me,
   moderate,
+  nameOf = who,
 }: {
   voice: Record<string, schemas.VoiceState>;
   channelId: string;
   me: string | null;
   /** Pass for people who may moderate voice (MUTE_MEMBERS) to show the end share and remove buttons. */
   moderate?: { controller: Controller; serverId: string } | undefined;
+  /** How to show a person; defaults to a short id. */
+  nameOf?: (userId: string) => string;
 }) {
   const people = Object.values(voice).filter((v) => v.channelId === channelId);
   if (people.length === 0) return null;
@@ -57,7 +61,7 @@ export function VoiceParticipants({
     <ul className="participants" aria-label="In call">
       {people.map((p) => (
         <li key={p.userId}>
-          {who(p.userId)}
+          {nameOf(p.userId)}
           {p.userId === me && " (you)"}
           {p.selfMute && <small title="Muted"> muted</small>}
           {p.streaming && <small title="Sharing their screen"> live</small>}
@@ -94,7 +98,7 @@ export function CallAlerts({ controller, state }: { controller: Controller; stat
     <div className="call-alerts" role="region" aria-label="Calls">
       {state.incomingCalls.map((call) => (
         <div key={call.id} className="ring" role="alert">
-          <span>{who(call.callerId)} is calling…</span>
+          <span>{nameFor(state, call.callerId)} is calling…</span>
           <button onClick={() => void controller.answerCall(call)} disabled={state.voice !== null} title={state.voice ? "Leave your current call first" : ""}>
             Answer
           </button>
@@ -114,9 +118,9 @@ export function CallAlerts({ controller, state }: { controller: Controller; stat
 }
 
 /** The call this device is in: state, encryption, mute, screen share and leave. */
-export function CallBar({ controller, ui }: { controller: Controller; ui: VoiceUi }) {
+export function CallBar({ controller, ui, peerName }: { controller: Controller; ui: VoiceUi; peerName?: string }) {
   const [tier, setTier] = useState(() => Math.max(0, ui.tiers.length - 1));
-  const title = ui.kind === "dm" ? `Call with ${who(ui.peerId ?? "")}` : "Voice channel";
+  const title = ui.kind === "dm" ? `Call with ${peerName ?? who(ui.peerId ?? "")}` : "Voice channel";
   const status = { calling: "Calling…", connecting: "Connecting…", connected: "Connected" }[ui.phase];
   const chosen = ui.tiers[Math.min(tier, ui.tiers.length - 1)];
   const busy = ui.phase !== "connected";

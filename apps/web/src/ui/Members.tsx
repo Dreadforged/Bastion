@@ -2,7 +2,7 @@ import { Permission, type schemas } from "@bastion/shared";
 import { useState } from "react";
 import type { AppState, Controller } from "../lib/controller.js";
 import { formatTime } from "./ServerAdmin.js";
-import { shortId } from "./Shell.js";
+import { nameFor } from "../lib/names.js";
 
 const TIMEOUTS: { label: string; seconds: number }[] = [
   { label: "1 minute", seconds: 60 },
@@ -49,7 +49,8 @@ export function MemberList(props: {
           return (
             <li key={m.userId} className={status}>
               <span className="dot" aria-label={status} />
-              {m.nick ?? shortId(m.userId)}
+              {nameFor(state, m.userId, serverId)}
+              {state.profiles[m.userId] && <small title="Username"> @{state.profiles[m.userId]!.username}</small>}
               {isOwner && <small> owner</small>}
               {timedOut && <small> timed out</small>}
               {!isMe && (
@@ -87,7 +88,7 @@ function MemberTools(props: { controller: Controller; state: AppState; serverId:
   const roles = Object.values(server.roles)
     .filter((r) => r.id !== serverId)
     .sort((a, b) => b.position - a.position);
-  const name = member.nick ?? shortId(member.userId);
+  const name = nameFor(props.state, member.userId, serverId);
   const why = reason.trim() || undefined;
 
   async function run(action: () => Promise<unknown>, done = true) {

@@ -29,6 +29,17 @@ export function ServerActions({ controller, state, serverId, onGone }: { control
           Rename server
         </button>
       )}
+      <button
+        className="link"
+        onClick={() => {
+          const me = state.chat.userId;
+          const current = me ? (server.members[me]?.nick ?? "") : "";
+          const nick = prompt("Your nickname in this server (leave empty to use your display name)", current);
+          if (nick !== null) void controller.setNickname(serverId, nick.trim() === "" ? null : nick.trim());
+        }}
+      >
+        My nickname here
+      </button>
       {confirm === null && (
         <button className="link" onClick={() => setConfirm(isOwner ? "delete" : "leave")}>
           {isOwner ? "Delete server…" : "Leave server…"}

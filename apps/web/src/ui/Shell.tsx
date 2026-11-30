@@ -11,10 +11,9 @@ import { ChannelActions, ServerActions } from "./ServerActions.js";
 import { Settings } from "./Settings.js";
 import { CallAlerts, CallBar, VoiceParticipants, voiceErrorText } from "./Voice.js";
 
-/** Short stand-in for a user id until profiles exist. */
-export function shortId(userId: string): string {
-  return userId.slice(-6).toLowerCase();
-}
+import { idsToName, nameFor } from "../lib/names.js";
+
+export { shortId } from "../lib/names.js";
 
 type View = { kind: "channel"; serverId: string; channelId: string } | { kind: "dm"; conversationId: string } | { kind: "settings" } | { kind: "admin"; serverId: string } | { kind: "none" };
 
@@ -23,6 +22,12 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
   const [view, setView] = useState<View>({ kind: "none" });
   const servers = Object.values(state.chat.servers);
   const server = serverId ? state.chat.servers[serverId] : undefined;
+
+  // Look up names for the people on screen. Already-seen ids are skipped inside the controller.
+  const wanted = idsToName(state, serverId).join(",");
+  useEffect(() => {
+    if (wanted) void controller.ensureProfiles(wanted.split(","));
+  }, [controller, wanted]);
 
   // Leave a server that went away (deleted, kicked, left).
   useEffect(() => {
@@ -98,7 +103,7 @@ export function Shell({ controller, state }: { controller: Controller; state: Ap
           <DmList controller={controller} state={state} view={view} onOpen={(conversationId) => setView({ kind: "dm", conversationId })} />
         )}
         <CallAlerts controller={controller} state={state} />
-        {state.voice && <CallBar controller={controller} ui={state.voice} />}
+        {state.voice && <CallBar controller={controller} ui={state.voice} {...(state.voice.peerId ? { peerName: nameFor(state, state.voice.peerId) } : {})} />}
         {state.error && (
           <p role="alert" className="error">
             {voiceErrorText(state.error)}
@@ -217,6 +222,7 @@ function ChannelList(props: {
                 voice={server.voice}
                 channelId={c.id}
                 me={props.state.chat.userId}
+                nameOf={(id) => nameFor(props.state, id, props.serverId)}
                 moderate={props.controller.canServer(props.serverId, Permission.MUTE_MEMBERS) ? { controller: props.controller, serverId: props.serverId } : undefined}
               />
             </li>
@@ -273,7 +279,7 @@ function ChannelView({ controller, state, serverId, channelId, onGone }: { contr
           const payload = state.plaintext[m.id];
           return (
             <li key={m.id}>
-              <b>{shortId(m.authorId)}</b> <time>{new Date(m.createdAt).toLocaleTimeString()}</time>
+              <b>{nameFor(state, m.authorId, serverId)}</b> <time>{new Date(m.createdAt).toLocaleTimeString()}</time>
               {m.editedAt !== null && <small> (edited)</small>}
               {editing?.id === m.id ? (
                 <form
@@ -308,7 +314,7 @@ function ChannelView({ controller, state, serverId, channelId, onGone }: { contr
         })}
         <div ref={bottom} />
       </ol>
-      {typing.length > 0 && <p className="typing">{typing.map(shortId).join(", ")} typing…</p>}
+      {typing.length > 0 && <p className="typing">{typing.map((id) => nameFor(state, id, serverId)).join(", ")} typing…</p>}
       <Composer
         disabled={!canSend}
         placeholder={canSend ? `Message #${channel.name}` : "You cannot send messages here"}
@@ -337,7 +343,7 @@ function DmList({ controller, state, view, onOpen }: { controller: Controller; s
           <ul>
             {requests.map((r) => (
               <li key={r.conversationId}>
-                {shortId(r.from)} wants to message you{" "}
+                {nameFor(state, r.from)} wants to message you{" "}
                 <button onClick={() => void answer(r, true)}>Accept</button> <button onClick={() => void answer(r, false)}>Decline</button>
               </li>
             ))}
@@ -349,7 +355,7 @@ function DmList({ controller, state, view, onOpen }: { controller: Controller; s
         {Object.values(state.dms).map((d) => (
           <li key={d.conversationId}>
             <button className={view.kind === "dm" && view.conversationId === d.conversationId ? "active" : ""} onClick={() => onOpen(d.conversationId)}>
-              {shortId(d.peerId)}
+              {nameFor(state, d.peerId)}
             </button>
           </li>
         ))}
@@ -370,7 +376,7 @@ function DmView({ controller, state, conversationId }: { controller: Controller;
   return (
     <>
       <header className="with-action">
-        <h2>{shortId(dm.peerId)}</h2>
+        <h2>{nameFor(state, dm.peerId)}</h2>
         <button disabled={state.voice !== null || dm.peerId === ""} onClick={() => void controller.callUser(dm.peerId)}>
           Call
         </button>
@@ -378,7 +384,7 @@ function DmView({ controller, state, conversationId }: { controller: Controller;
       <ol className="messages">
         {dm.messages.map((m) => (
           <li key={m.seq}>
-            <b>{shortId(m.senderId)}</b> <time>{new Date(m.createdAt).toLocaleTimeString()}</time>
+            <b>{nameFor(state, m.senderId)}</b> <time>{new Date(m.createdAt).toLocaleTimeString()}</time>
             <p>{m.payload.text}</p>
           </li>
         ))}
