@@ -201,7 +201,12 @@ function ChannelList(props: {
                   Join
                 </button>
               )}
-              <VoiceParticipants voice={server.voice} channelId={c.id} me={props.state.chat.userId} />
+              <VoiceParticipants
+                voice={server.voice}
+                channelId={c.id}
+                me={props.state.chat.userId}
+                moderate={props.controller.canServer(props.serverId, Permission.MUTE_MEMBERS) ? { controller: props.controller, serverId: props.serverId } : undefined}
+              />
             </li>
           );
         })}

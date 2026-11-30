@@ -83,6 +83,16 @@ describe("Controller moderation calls", () => {
     return { c, calls };
   }
 
+  it("sends voice moderation to the voice routes", async () => {
+    const { c, calls } = recording();
+    await c.endStream(S, GUEST, "loud");
+    await c.disconnectFromVoice(S, GUEST);
+    expect(calls).toEqual([
+      { method: "POST", path: `/servers/${S}/voice/${GUEST}/end-stream`, body: { reason: "loud" } },
+      { method: "DELETE", path: `/servers/${S}/voice/${GUEST}`, body: {} },
+    ]);
+  });
+
   it("sends the right requests", async () => {
     const { c, calls } = recording();
     await c.reports(S, "open");

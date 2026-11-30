@@ -721,6 +721,16 @@ export class Controller {
     return this.guard(() => this.o.api.put(`/servers/${serverId}/members/${userId}/timeout`, { seconds, ...(reason ? { reason } : {}) }));
   }
 
+  /** Moderator: stop someone's screen share. Needs MUTE_MEMBERS. */
+  endStream(serverId: string, userId: string, reason?: string) {
+    return this.guard(() => this.o.api.post(`/servers/${serverId}/voice/${userId}/end-stream`, reason ? { reason } : {}));
+  }
+
+  /** Moderator: remove someone from a voice call. Needs MUTE_MEMBERS. */
+  disconnectFromVoice(serverId: string, userId: string, reason?: string) {
+    return this.guard(() => this.o.api.delete(`/servers/${serverId}/voice/${userId}`, reason ? { reason } : {}));
+  }
+
   removeTimeout(serverId: string, userId: string) {
     return this.guard(() => this.o.api.delete(`/servers/${serverId}/members/${userId}/timeout`, {}));
   }

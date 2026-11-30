@@ -39,7 +39,18 @@ export function voiceErrorText(code: string): string {
 }
 
 /** Who is in each voice channel, with mute and screen share marks. Shown under the channel name. */
-export function VoiceParticipants({ voice, channelId, me }: { voice: Record<string, schemas.VoiceState>; channelId: string; me: string | null }) {
+export function VoiceParticipants({
+  voice,
+  channelId,
+  me,
+  moderate,
+}: {
+  voice: Record<string, schemas.VoiceState>;
+  channelId: string;
+  me: string | null;
+  /** Pass for people who may moderate voice (MUTE_MEMBERS) to show the end share and remove buttons. */
+  moderate?: { controller: Controller; serverId: string } | undefined;
+}) {
   const people = Object.values(voice).filter((v) => v.channelId === channelId);
   if (people.length === 0) return null;
   return (
@@ -50,6 +61,25 @@ export function VoiceParticipants({ voice, channelId, me }: { voice: Record<stri
           {p.userId === me && " (you)"}
           {p.selfMute && <small title="Muted"> muted</small>}
           {p.streaming && <small title="Sharing their screen"> live</small>}
+          {moderate && p.userId !== me && (
+            <span className="mod-actions">
+              {p.streaming && (
+                <button className="link" onClick={() => void moderate.controller.endStream(moderate.serverId, p.userId)}>
+                  End share
+                </button>
+              )}{" "}
+              <button
+                className="link"
+                onClick={() => {
+                  if (confirm("Remove this person from the call? They can rejoin unless you also kick or time them out.")) {
+                    void moderate.controller.disconnectFromVoice(moderate.serverId, p.userId);
+                  }
+                }}
+              >
+                Remove
+              </button>
+            </span>
+          )}
         </li>
       ))}
     </ul>
