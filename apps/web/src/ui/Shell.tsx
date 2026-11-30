@@ -230,7 +230,17 @@ function ChannelList(props: {
             if (name) void props.controller.createChannel(props.serverId, name, "text");
           }}
         >
-          Add channel
+          Add text channel
+        </button>
+      )}
+      {canManage && (
+        <button
+          onClick={() => {
+            const name = prompt("Voice channel name");
+            if (name) void props.controller.createChannel(props.serverId, name, "voice");
+          }}
+        >
+          Add voice channel
         </button>
       )}
     </>
